@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma, type Workspace, type WorkspaceMemberRole } from '@prisma/client';
 
 import { PrismaService } from '../prisma.service';
@@ -9,7 +14,14 @@ import {
   WorkspaceAccessService,
   type WorkspaceRole,
 } from './workspace-access.service';
-import type { CreateWorkspaceDto, WorkspaceDto, WorkspaceMemberDto } from './workspaces.dto';
+import type {
+  CreateWorkspaceDto,
+  CreateWorkspaceProjectDto,
+  WorkspaceDto,
+  WorkspaceMemberDto,
+  WorkspaceProjectDto,
+  WorkspaceSummaryDto,
+} from './workspaces.dto';
 
 const memberUser = { select: { username: true, avatarUrl: true } } satisfies Prisma.UserDefaultArgs;
 
@@ -35,6 +47,54 @@ export function workspaceDto(workspace: Workspace, role: WorkspaceRole): Workspa
   return { ...workspace, createdAt: workspace.createdAt?.toISOString() ?? null, role };
 }
 
+const summaryCounts = {
+  select: { members: true, projects: true },
+} satisfies Prisma.WorkspaceCountOutputTypeDefaultArgs;
+
+function workspaceSummary(
+  { _count, ...workspace }: Workspace & { _count: { members: number; projects: number } },
+  role: WorkspaceRole,
+): WorkspaceSummaryDto {
+  return {
+    ...workspaceDto(workspace, role),
+    memberCount: _count.members,
+    projectCount: _count.projects,
+  };
+}
+
+const projectFields = {
+  id: true,
+  workspaceId: true,
+  name: true,
+  description: true,
+  createdAt: true,
+} satisfies Prisma.ProjectSelect;
+
+function projectDto(
+  project: Prisma.ProjectGetPayload<{ select: typeof projectFields }>,
+): WorkspaceProjectDto {
+  return { ...project, createdAt: project.createdAt?.toISOString() ?? null };
+}
+
+function rethrowSlugConflict(error: unknown): never {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002' &&
+    Array.isArray(error.meta?.target) &&
+    error.meta.target.includes('slug')
+  ) {
+    throw new ConflictException('Workspace slug already exists');
+  }
+  throw error;
+}
+
+function rethrowDependencyConflict(error: unknown, message: string): never {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+    throw new ConflictException(message);
+  }
+  throw error;
+}
+
 @Injectable()
 export class WorkspacesService {
   constructor(
@@ -57,36 +117,128 @@ export class WorkspacesService {
       });
       return workspaceDto(workspace, 'owner');
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002' &&
-        Array.isArray(error.meta?.target) &&
-        error.meta.target.includes('slug')
-      ) {
-        throw new ConflictException('Workspace slug already exists');
-      }
-      throw error;
+      rethrowSlugConflict(error);
     }
   }
 
-  async list(userId: string): Promise<WorkspaceDto[]> {
+  async list(userId: string): Promise<WorkspaceSummaryDto[]> {
     const memberships = await this.prisma.$transaction(
       (tx) =>
         tx.workspaceMember.findMany({
           where: { userId },
-          include: { workspace: true },
+          include: { workspace: { include: { _count: summaryCounts } } },
           orderBy: { workspace: { slug: 'asc' } },
         }),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
     return memberships.map(({ workspace, role }) =>
-      workspaceDto(workspace, effectiveWorkspaceRole(workspace.ownerId, userId, role)),
+      workspaceSummary(workspace, effectiveWorkspaceRole(workspace.ownerId, userId, role)),
     );
   }
 
-  async get(workspaceId: string, userId: string): Promise<WorkspaceDto> {
-    const { workspace, role } = await this.access.requireMembership(workspaceId, userId);
-    return workspaceDto(workspace, role);
+  async get(workspaceId: string, userId: string): Promise<WorkspaceSummaryDto> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const { role } = await this.access.requireMembership(workspaceId, userId, tx);
+        const workspace = await tx.workspace.findUniqueOrThrow({
+          where: { id: workspaceId },
+          include: { _count: summaryCounts },
+        });
+        return workspaceSummary(workspace, role);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  async update(
+    workspaceId: string,
+    actorId: string,
+    dto: CreateWorkspaceDto,
+  ): Promise<WorkspaceDto> {
+    try {
+      return await this.access.withWorkspaceLock(workspaceId, async (tx) => {
+        const { role } = await this.access.requireRole(workspaceId, actorId, tx, 'owner', 'admin');
+        const workspace = await tx.workspace.update({
+          where: { id: workspaceId },
+          data: { name: dto.name, slug: dto.slug },
+        });
+        return workspaceDto(workspace, role);
+      });
+    } catch (error) {
+      rethrowSlugConflict(error);
+    }
+  }
+
+  async remove(workspaceId: string, actorId: string): Promise<void> {
+    const message = 'Workspace contains projects, teams or conversations';
+    try {
+      await this.access.withWorkspaceLock(workspaceId, async (tx) => {
+        await this.access.requireRole(workspaceId, actorId, tx, 'owner');
+        const where = { workspaceId };
+        const [projects, teams, conversations] = await Promise.all([
+          tx.project.count({ where }),
+          tx.team.count({ where }),
+          tx.conversation.count({ where }),
+        ]);
+        if (projects || teams || conversations) throw new ConflictException(message);
+
+        await tx.workspaceInviteLink.deleteMany({ where });
+        await tx.workspaceInvitation.deleteMany({ where });
+        await tx.workspaceMember.deleteMany({ where });
+        await tx.workspace.delete({ where: { id: workspaceId } });
+      });
+    } catch (error) {
+      rethrowDependencyConflict(error, message);
+    }
+  }
+
+  async listProjects(workspaceId: string, actorId: string): Promise<WorkspaceProjectDto[]> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.access.requireMembership(workspaceId, actorId, tx);
+        const projects = await tx.project.findMany({
+          where: { workspaceId },
+          select: projectFields,
+          orderBy: [{ createdAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
+        });
+        return projects.map(projectDto);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  async createProject(
+    workspaceId: string,
+    actorId: string,
+    dto: CreateWorkspaceProjectDto,
+  ): Promise<WorkspaceProjectDto> {
+    return this.access.withWorkspaceLock(workspaceId, async (tx) => {
+      await this.access.requireRole(workspaceId, actorId, tx, 'owner', 'admin');
+      const project = await tx.project.create({
+        data: {
+          id: randomUUID(),
+          workspaceId,
+          name: dto.name,
+          description: dto.description || null,
+          createdBy: actorId,
+          createdAt: new Date(),
+        },
+        select: projectFields,
+      });
+      return projectDto(project);
+    });
+  }
+
+  async removeProject(workspaceId: string, actorId: string, projectId: string): Promise<void> {
+    try {
+      await this.access.withWorkspaceLock(workspaceId, async (tx) => {
+        await this.access.requireRole(workspaceId, actorId, tx, 'owner', 'admin');
+        const { count } = await tx.project.deleteMany({ where: { id: projectId, workspaceId } });
+        if (!count) throw new NotFoundException('Project not found');
+      });
+    } catch (error) {
+      rethrowDependencyConflict(error, 'Project contains dependent records');
+    }
   }
 
   async listMembers(workspaceId: string, actorId: string): Promise<WorkspaceMemberDto[]> {

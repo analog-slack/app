@@ -1,6 +1,12 @@
 'use client';
 
-import { getAuthProfileQueryKey, useAuthProfile, type AuthResponseDto } from '@packages/api';
+import {
+  getAuthProfileQueryKey,
+  getWorkspacesListQueryKey,
+  useAuthProfile,
+  type AuthResponseDto,
+  type AuthUserDto,
+} from '@packages/api';
 import { useQueryClient } from '@tanstack/react-query';
 
 export function useSessionProfile() {
@@ -13,6 +19,13 @@ export function useAuthSession() {
 
   async function setSession(session: AuthResponseDto) {
     await queryClient.cancelQueries({ queryKey });
+    if (queryClient.getQueryData<AuthUserDto>(queryKey)?.id !== session.user.id) {
+      const [rootPath] = getWorkspacesListQueryKey();
+      queryClient.removeQueries({
+        predicate: ({ queryKey: [path] }) =>
+          typeof path === 'string' && (path === rootPath || path.startsWith(`${rootPath}/`)),
+      });
+    }
     queryClient.setQueryData(queryKey, session.user);
   }
 

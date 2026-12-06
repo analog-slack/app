@@ -40,12 +40,12 @@ export const Loading: Story = {
 
 export const Disabled: Story = {
   args: {
-    action: { kind: 'inviteMember', workspaceId: 'workspace' },
+    action: { kind: 'createInvitation', workspaceId: 'workspace' },
     onSubmit: () => new Promise<void>(() => {}),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole('textbox', { name: 'Почта' }), 'member@example.com');
-    await userEvent.click(canvas.getByRole('button', { name: 'Пригласить' }));
+    await userEvent.type(canvas.getByRole('spinbutton'), '7');
+    await userEvent.click(canvas.getByRole('button', { name: 'Создать ссылку' }));
   },
 };
 

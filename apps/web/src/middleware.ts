@@ -6,7 +6,11 @@ import { ROUTES, withReturnTo } from '@/shared/config';
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  if (pathname === '/api/auth' || pathname.startsWith('/api/auth/')) {
+  if (
+    ['/api/auth', '/api/workspaces'].some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    )
+  ) {
     const upstream =
       process.env.AUTH_API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
     const destination = new URL(pathname.slice('/api/'.length), `${upstream.replace(/\/$/, '')}/`);
@@ -25,5 +29,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/profile/:path*', '/api/auth/:path*'],
+  matcher: ['/profile/:path*', '/api/auth/:path*', '/api/workspaces/:path*'],
 };

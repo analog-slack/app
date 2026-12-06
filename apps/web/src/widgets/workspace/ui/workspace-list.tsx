@@ -1,7 +1,7 @@
 'use client';
 
-import type { AuthUserDto } from '@packages/api';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useWorkspacesList } from '@packages/api';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Boxes, Plus, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
@@ -18,19 +18,19 @@ import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
 import { TextField } from '@/shared/ui';
 
-import { workspaceKeys, workspacesQuery } from '../model/queries';
+import { refreshWorkspaceQueries } from '../model/queries';
 import { WorkspaceQueryState } from './workspace-query-state';
 
 export function WorkspaceList() {
   const { data: actor } = useSessionProfile();
-  return actor ? <WorkspaceListContent key={actor.id} actor={actor} /> : null;
+  return actor ? <WorkspaceListContent key={actor.id} /> : null;
 }
 
-function WorkspaceListContent({ actor }: { actor: AuthUserDto }) {
+function WorkspaceListContent() {
   const { t, locale } = useI18n();
   const copy = t.workspaces;
   const client = useQueryClient();
-  const query = useQuery(workspacesQuery(actor));
+  const query = useWorkspacesList({ query: { retry: false } });
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [action, setAction] = useState<WorkspaceAction | null>(null);
   const [search, setSearch] = useState('');
@@ -44,7 +44,7 @@ function WorkspaceListContent({ actor }: { actor: AuthUserDto }) {
       );
       const matchesRole =
         filter === 'all' ||
-        (filter === 'owned' ? workspace.access === 'owner' : workspace.access !== 'owner');
+        (filter === 'owned' ? workspace.role === 'owner' : workspace.role !== 'owner');
       return matchesSearch && matchesRole;
     })
     .sort((a, b) => {
@@ -56,7 +56,7 @@ function WorkspaceListContent({ actor }: { actor: AuthUserDto }) {
 
   async function onSaved(saved: WorkspaceAction) {
     if (saved.kind === 'deleteWorkspace') titleRef.current?.focus();
-    await client.invalidateQueries({ queryKey: workspaceKeys.all(actor.id) });
+    await refreshWorkspaceQueries(client, saved);
   }
 
   const selectClass =
@@ -146,7 +146,7 @@ function WorkspaceListContent({ actor }: { actor: AuthUserDto }) {
                         </p>
                       </div>
                       <span className="rounded-md bg-secondary px-2 py-1 text-xs font-medium text-secondary-foreground">
-                        {copy.roles[workspace.access]}
+                        {copy.roles[workspace.role]}
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -167,7 +167,7 @@ function WorkspaceListContent({ actor }: { actor: AuthUserDto }) {
                         <ArrowUpRight aria-hidden="true" className="size-3.5" />
                       </Link>
                     </Button>
-                    {canManageWorkspace(workspace.access) && (
+                    {canManageWorkspace(workspace.role) && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -176,7 +176,7 @@ function WorkspaceListContent({ actor }: { actor: AuthUserDto }) {
                         {copy.edit}
                       </Button>
                     )}
-                    {workspace.access === 'owner' && (
+                    {workspace.role === 'owner' && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -196,7 +196,7 @@ function WorkspaceListContent({ actor }: { actor: AuthUserDto }) {
       {action && (
         <WorkspaceDialog
           action={action}
-          onSubmit={(values) => submitAction(actor, action, values)}
+          onSubmit={(values) => submitAction(action, values)}
           onClose={() => setAction(null)}
           onSaved={onSaved}
         />

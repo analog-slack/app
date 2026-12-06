@@ -1,9 +1,13 @@
-import type { MemberProfile, WorkspaceAccess } from './types';
+import type { WorkspaceMemberDto, WorkspaceSummaryDto } from '@packages/api';
 
-export function canManageWorkspace(access: WorkspaceAccess) {
-  return access === 'owner' || access === 'admin';
+type Role = WorkspaceSummaryDto['role'];
+
+export function canManageWorkspace(role: Role) {
+  return role === 'owner' || role === 'admin';
 }
 
-export function canManageMember(access: WorkspaceAccess, actorId: string, member: MemberProfile) {
-  return canManageWorkspace(access) && member.access !== 'owner' && member.userId !== actorId;
+export function canRemoveMember(role: Role, memberRole: WorkspaceMemberDto['role']) {
+  return (
+    (role === 'owner' && memberRole !== 'owner') || (role === 'admin' && memberRole === 'member')
+  );
 }

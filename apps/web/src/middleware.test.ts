@@ -43,6 +43,17 @@ describe('auth middleware', () => {
     expect(middleware(request).status).toBe(307);
   });
 
+  it('rewrites workspace API requests to the same upstream as the session', () => {
+    vi.stubEnv('AUTH_API_URL', 'http://api:4000/service');
+    const request = new NextRequest('http://localhost:3000/api/workspaces/invitations/preview', {
+      method: 'POST',
+    });
+
+    expect(middleware(request).headers.get('x-middleware-rewrite')).toBe(
+      'http://api:4000/service/workspaces/invitations/preview',
+    );
+  });
+
   it('rewrites browser auth requests to the configured API', () => {
     vi.stubEnv('AUTH_API_URL', 'http://api:4000/service');
     const request = new NextRequest('http://localhost:3000/api/auth/refresh?source=profile', {

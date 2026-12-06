@@ -23,6 +23,36 @@ it('exports the complete workspaces cookie API for client generation', () => {
     ['/workspaces', 'get', 'WorkspacesList', ['200', '401']],
     ['/workspaces/{workspaceId}', 'get', 'WorkspacesGet', ['200', '400', '401', '404']],
     [
+      '/workspaces/{workspaceId}',
+      'patch',
+      'WorkspacesUpdate',
+      ['200', '400', '401', '403', '404', '409'],
+    ],
+    [
+      '/workspaces/{workspaceId}',
+      'delete',
+      'WorkspacesRemove',
+      ['204', '400', '401', '403', '404', '409'],
+    ],
+    [
+      '/workspaces/{workspaceId}/projects',
+      'get',
+      'WorkspacesListProjects',
+      ['200', '400', '401', '404'],
+    ],
+    [
+      '/workspaces/{workspaceId}/projects',
+      'post',
+      'WorkspacesCreateProject',
+      ['201', '400', '401', '403', '404'],
+    ],
+    [
+      '/workspaces/{workspaceId}/projects/{projectId}',
+      'delete',
+      'WorkspacesRemoveProject',
+      ['204', '400', '401', '403', '404', '409'],
+    ],
+    [
       '/workspaces/{workspaceId}/members',
       'get',
       'WorkspacesListMembers',
@@ -156,7 +186,7 @@ it('creates owner membership and lists every workspace for the caller', async ()
   expect(spaces.map(({ slug }) => slug)).toEqual(['alpha', 'beta']);
   const detail = await http.request('/workspaces/' + beta.id, 'GET', owner.cookie);
   expect(detail.status).toBe(200);
-  expect(await detail.json()).toEqual(beta);
+  expect(await detail.json()).toEqual({ ...beta, memberCount: 1, projectCount: 0 });
 });
 
 it('rejects invalid or duplicate slugs without creating a second workspace', async () => {
@@ -214,4 +244,93 @@ it('checks current sessions, workspace membership and cross-origin mutations', a
 
   expect((await http.request('/auth/logout', 'POST', owner.cookie)).status).toBe(204);
   expect((await http.request('/workspaces', 'GET', owner.cookie)).status).toBe(401);
+});
+
+it('updates a workspace as an administrator and deletes it only as an owner', async () => {
+  const owner = await http.register();
+  const admin = await http.register();
+  const member = await http.register();
+  const workspace = await http.createWorkspace(owner.cookie);
+  const reserved = await http.createWorkspace(owner.cookie);
+  await http.db.prisma.workspaceMember.createMany({
+    data: [
+      { id: randomUUID(), workspaceId: workspace.id, userId: admin.id, role: 'admin' },
+      { id: randomUUID(), workspaceId: workspace.id, userId: member.id },
+    ],
+  });
+  const path = '/workspaces/' + workspace.id;
+  const renamed = { name: 'Renamed workspace', slug: randomUUID() };
+
+  expect((await http.request(path, 'PATCH', member.cookie, renamed)).status).toBe(403);
+  expect(
+    (await http.request(path, 'PATCH', admin.cookie, { ...renamed, slug: reserved.slug })).status,
+  ).toBe(409);
+  expect((await http.request(path, 'PATCH', admin.cookie, renamed)).status).toBe(200);
+  expect(await (await http.request(path, 'GET', member.cookie)).json()).toMatchObject({
+    ...renamed,
+    role: 'member',
+    memberCount: 3,
+  });
+
+  const invitation = await http.request(path + '/invitations', 'POST', owner.cookie, {});
+  expect(invitation.status).toBe(201);
+  expect((await http.request(path, 'DELETE', admin.cookie)).status).toBe(403);
+  expect((await http.request(path, 'DELETE', owner.cookie)).status).toBe(204);
+  expect((await http.request(path, 'GET', member.cookie)).status).toBe(404);
+  expect(
+    await http.db.prisma.workspaceInviteLink.count({ where: { workspaceId: workspace.id } }),
+  ).toBe(0);
+});
+
+it('scopes projects to their workspaces and protects their dependent data', async () => {
+  const owner = await http.register();
+  const member = await http.register();
+  const workspace = await http.createWorkspace(owner.cookie);
+  const other = await http.createWorkspace(owner.cookie);
+  await http.db.prisma.workspaceMember.create({
+    data: { id: randomUUID(), workspaceId: workspace.id, userId: member.id },
+  });
+  const path = '/workspaces/' + workspace.id;
+  const projects = path + '/projects';
+  const fields = { name: ' Project ', description: ' Release plan ' };
+
+  expect((await http.request(projects, 'POST', member.cookie, fields)).status).toBe(403);
+  const response = await http.request(projects, 'POST', owner.cookie, fields);
+  expect(response.status).toBe(201);
+  const created: { id: string } = await response.json();
+  expect(created).toMatchObject({
+    name: 'Project',
+    description: 'Release plan',
+    workspaceId: workspace.id,
+  });
+  expect(await (await http.request(projects, 'GET', member.cookie)).json()).toEqual([created]);
+  expect(await (await http.request(path, 'GET', owner.cookie)).json()).toMatchObject({
+    projectCount: 1,
+  });
+  expect((await http.request(path, 'DELETE', owner.cookie)).status).toBe(409);
+  expect(
+    (
+      await http.request(
+        '/workspaces/' + other.id + '/projects/' + created.id,
+        'DELETE',
+        owner.cookie,
+      )
+    ).status,
+  ).toBe(404);
+
+  const status = await http.db.prisma.taskStatus.create({
+    data: { id: randomUUID(), projectId: created.id, name: 'Open', position: 0 },
+  });
+  expect((await http.request(projects + '/' + created.id, 'DELETE', owner.cookie)).status).toBe(
+    409,
+  );
+  await http.db.prisma.taskStatus.delete({ where: { id: status.id } });
+  expect((await http.request(projects + '/' + created.id, 'DELETE', member.cookie)).status).toBe(
+    403,
+  );
+  expect((await http.request(projects + '/' + created.id, 'DELETE', owner.cookie)).status).toBe(
+    204,
+  );
+  expect(await (await http.request(projects, 'GET', owner.cookie)).json()).toEqual([]);
+  expect((await http.request(path, 'DELETE', owner.cookie)).status).toBe(204);
 });

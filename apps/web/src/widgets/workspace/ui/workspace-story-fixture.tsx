@@ -1,54 +1,69 @@
-import { getAuthProfileQueryKey } from '@packages/api';
+import { getAuthProfileQueryKey, type WorkspaceSummaryDto } from '@packages/api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
-import { listWorkspaces, type WorkspaceSummary } from '@/entities/workspace';
 import { I18nProvider } from '@/shared/i18n';
 
-import { workspaceKeys } from '../model/queries';
+import { installWorkspaceTransport } from './workspace-fixture-transport';
+
+const user = {
+  id: 'f5a7a1ed-7bb9-4d28-bc1b-5a56fdf822ee',
+  username: 'Taylor Smith',
+  email: 'taylor@example.test',
+  avatarUrl: null,
+};
+const workspaceId = '54efbd83-3be1-48fc-8d93-2f4aa5253a6f';
 
 export function WorkspaceStoryFixture({
   children,
   mode = 'default',
-  access,
+  access = 'owner',
 }: {
   children: (id: string) => ReactNode;
-  mode?: 'default' | 'loading' | 'error' | 'empty';
-  access?: WorkspaceSummary['access'];
+  mode?: 'default' | 'loading' | 'error' | 'empty' | 'active' | 'revoked';
+  access?: WorkspaceSummaryDto['role'];
 }) {
-  const [{ actor, client }] = useState(() => {
-    const actor = {
-      id: crypto.randomUUID(),
-      username: 'Taylor Smith',
-      email: 'taylor@example.com',
-      avatarUrl: null,
-    };
-    const client = new QueryClient();
-    client.setQueryData(getAuthProfileQueryKey(), actor);
-    if (mode === 'loading' || mode === 'error') {
-      client.setQueryDefaults(workspaceKeys.all(actor.id), {
-        persister: () =>
-          mode === 'loading' ? new Promise(() => {}) : Promise.reject(new Error('Unavailable')),
-      });
-    }
-    if (mode === 'empty') {
-      client.setQueryDefaults(workspaceKeys.all(actor.id), { staleTime: Infinity });
-      client.setQueryData(workspaceKeys.list(actor.id), []);
-    }
-    return { actor, client };
-  });
-  const [id, setId] = useState(access && mode === 'default' ? null : actor.id);
-
-  useEffect(() => {
-    if (!access || mode !== 'default') return;
-    void listWorkspaces(actor).then((items) => {
-      setId(items.find((workspace) => workspace.access === access)?.id ?? null);
+  const [client] = useState(() => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(getAuthProfileQueryKey(), user);
+    const workspace = {
+      id: workspaceId,
+      name: 'Analog Studio',
+      slug: 'analog-studio',
+      ownerId: user.id,
+      createdAt: '2026-11-26T12:00:00.000Z',
+      role: access,
+      memberCount: 1,
+      projectCount: 0,
+    } satisfies WorkspaceSummaryDto;
+    const url = '/workspaces/' + workspace.id;
+    installWorkspaceTransport(({ url: path }) => {
+      if (mode === 'loading') return new Promise(() => {});
+      if (mode === 'error') return { status: 503 };
+      if (path === '/workspaces') return { data: mode === 'empty' ? [] : [workspace] };
+      if (path === '/workspaces/invitations/preview') {
+        return {
+          data: {
+            status: mode === 'revoked' ? 'revoked' : 'active',
+            workspaceName: workspace.name,
+          },
+        };
+      }
+      if (path === url) return { data: workspace };
+      if (path === url + '/members') {
+        return {
+          data: [{ userId: user.id, username: user.username, role: access, avatarUrl: null }],
+        };
+      }
+      if (path === url + '/projects' || path === url + '/invitations') return { data: [] };
+      return { status: 404 };
     });
-  }, [access, actor, mode]);
+    return queryClient;
+  });
 
   return (
     <QueryClientProvider client={client}>
-      <I18nProvider initialLocale="ru">{id && children(id)}</I18nProvider>
+      <I18nProvider initialLocale="ru">{children(workspaceId)}</I18nProvider>
     </QueryClientProvider>
   );
 }

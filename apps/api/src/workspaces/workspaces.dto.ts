@@ -1,7 +1,7 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { WorkspaceMemberRole } from '@prisma/client';
-import { IsEnum, IsString, IsUUID, Length, Matches } from 'class-validator';
+import { IsEnum, IsString, IsUUID, Length, Matches, ValidateIf } from 'class-validator';
 
 import { workspaceRoles, type WorkspaceRole } from './workspace-access.service';
 
@@ -42,6 +42,41 @@ export class WorkspaceDto {
 
   @ApiProperty({ enum: workspaceRoles })
   role: WorkspaceRole;
+}
+
+export class WorkspaceSummaryDto extends WorkspaceDto {
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  memberCount: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  projectCount: number;
+}
+
+export class CreateWorkspaceProjectDto extends PickType(CreateWorkspaceDto, ['name'] as const) {
+  @ApiPropertyOptional()
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  // eslint-disable-next-line no-control-regex
+  @Matches(/^[^\u0000\uD800-\uDFFF]*$/u)
+  description?: string;
+}
+
+export class WorkspaceProjectDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ format: 'uuid' })
+  workspaceId: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  description: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  createdAt: string | null;
 }
 
 export class WorkspaceMemberDto {

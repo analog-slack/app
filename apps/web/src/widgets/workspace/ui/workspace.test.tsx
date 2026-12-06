@@ -1,29 +1,50 @@
-import { getAuthProfileQueryKey, type AuthUserDto } from '@packages/api';
+import {
+  getAuthProfileQueryKey,
+  type WorkspaceInvitationDto,
+  type WorkspaceMemberDto,
+  type WorkspaceSummaryDto,
+} from '@packages/api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createWorkspace, listWorkspaces } from '@/entities/workspace';
 import { ROUTES } from '@/shared/config';
 import { I18nProvider } from '@/shared/i18n';
 
-import { workspaceKeys } from '../model/queries';
 import { WorkspaceDetails } from './workspace-details';
+import { installWorkspaceTransport } from './workspace-fixture-transport';
+import { WorkspaceInvitationPage } from './workspace-invitation-page';
 import { WorkspaceList } from './workspace-list';
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
+const actor = { id: 'ada', username: 'Ada', email: 'ada@example.test', avatarUrl: null };
+const workspace: WorkspaceSummaryDto = {
+  id: '20b523a9-3291-4358-98d8-7ee64b0e9a03',
+  ownerId: actor.id,
+  name: 'Analog Studio',
+  slug: 'analog-studio',
+  role: 'owner',
+  memberCount: 3,
+  projectCount: 0,
+  createdAt: '2026-11-01T12:00:00.000Z',
+};
+const path = '/workspaces/' + workspace.id;
+const members: WorkspaceMemberDto[] = [
+  { userId: actor.id, username: actor.username, role: 'owner', avatarUrl: null, joinedAt: null },
+  { userId: 'sam', username: 'Sam Lee', role: 'admin', avatarUrl: null, joinedAt: null },
+  { userId: 'mira', username: 'Mira', role: 'member', avatarUrl: null, joinedAt: null },
+];
+
 let client: QueryClient;
-let actor: AuthUserDto;
 
 beforeEach(() => {
-  sessionStorage.clear();
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  actor = { id: crypto.randomUUID(), username: 'Ada', email: 'ada@example.com', avatarUrl: null };
   client.setQueryData(getAuthProfileQueryKey(), actor);
+  router.replace.mockReset();
   if (!HTMLDialogElement.prototype.showModal) {
     HTMLDialogElement.prototype.showModal = function () {
       this.setAttribute('open', '');
@@ -37,6 +58,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   client.clear();
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
 });
 
 function renderWorkspace(children: ReactNode) {
@@ -47,79 +70,22 @@ function renderWorkspace(children: ReactNode) {
   );
 }
 
-describe('workspace profile', () => {
-  it('filters workspaces and validates, creates, edits and confirms deletion from the profile', async () => {
-    const user = userEvent.setup();
-    renderWorkspace(<WorkspaceList />);
-    expect(await screen.findByRole('heading', { name: 'Analog Studio' })).toBeInTheDocument();
-
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Участие' }), 'joined');
-    expect(screen.queryByRole('heading', { name: 'Analog Studio' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Platform' })).toBeInTheDocument();
-    await user.type(screen.getByRole('searchbox'), 'missing');
-    expect(screen.getByText('По вашему запросу ничего не найдено')).toBeInTheDocument();
-    await user.clear(screen.getByRole('searchbox'));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Участие' }), 'all');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Сортировка' }), 'oldest');
-    expect(screen.getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Analog Studio');
-
-    const create = screen.getByRole('button', { name: 'Создать workspace' });
-    await user.click(create);
-    const form = within(screen.getByRole('dialog', { name: 'Создать workspace' }));
-    await user.click(form.getByRole('button', { name: 'Сохранить' }));
-    expect(await form.findByText('Введите название длиной до 150 символов')).toBeInTheDocument();
-    await user.type(form.getByLabelText('Название'), 'New Workspace');
-    const slug = form.getByLabelText('Slug');
-    await user.type(slug, 'analog-studio');
-    await user.click(form.getByRole('button', { name: 'Сохранить' }));
-    expect(
-      await form.findByText('Рабочее пространство с таким slug уже существует'),
-    ).toBeInTheDocument();
-    await user.clear(slug);
-    await user.type(slug, 'new-workspace');
-    await user.click(form.getByRole('button', { name: 'Сохранить' }));
-    const heading = await screen.findByRole('heading', { name: 'New Workspace' });
-    expect(create).toHaveFocus();
-
-    const card = within(heading.closest('li')!);
-    const created = (await listWorkspaces(actor)).find(
-      (workspace) => workspace.slug === 'new-workspace',
-    );
-    expect(card.getByRole('link', { name: 'Открыть' })).toHaveAttribute(
-      'href',
-      ROUTES.WORKSPACE(created!.id),
-    );
-    await user.click(card.getByRole('button', { name: 'Изменить' }));
-    const edit = within(screen.getByRole('dialog', { name: 'Изменить workspace' }));
-    const name = edit.getByLabelText('Название');
-    await user.clear(name);
-    await user.type(name, 'Renamed');
-    await user.click(edit.getByRole('button', { name: 'Сохранить' }));
-    expect(await card.findByRole('heading', { name: 'Renamed' })).toBeInTheDocument();
-
-    await user.click(card.getByRole('button', { name: 'Удалить' }));
-    const confirmation = within(screen.getByRole('dialog', { name: 'Удалить workspace' }));
-    expect(confirmation.getByRole('button', { name: 'Отмена' })).toHaveFocus();
-    await user.click(confirmation.getByRole('button', { name: 'Удалить' }));
-    await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Renamed' })).not.toBeInTheDocument(),
-    );
-  });
-
-  it('renders the empty profile with a creation action', () => {
-    client.setQueryDefaults(workspaceKeys.all(actor.id), { staleTime: Infinity });
-    client.setQueryData(workspaceKeys.list(actor.id), []);
-    renderWorkspace(<WorkspaceList />);
-    expect(screen.getByRole('button', { name: 'Создать первый workspace' })).toBeInTheDocument();
-  });
-
-  it('shows a loading state and allows loading to be retried after an error', async () => {
+describe('workspaces', () => {
+  it('retries loading then creates and filters a workspace using server data', async () => {
     const user = userEvent.setup();
     let offline = true;
-    client.setQueryDefaults(workspaceKeys.all(actor.id), {
-      persister: (queryFn, context) =>
-        offline ? Promise.reject(new Error('Offline')) : queryFn(context),
+    let items: WorkspaceSummaryDto[] = [];
+    installWorkspaceTransport(({ method, url, data }) => {
+      if (offline) return { status: 503 };
+      if (url === '/workspaces' && method === 'get') return { data: items };
+      if (url === '/workspaces' && method === 'post') {
+        expect(JSON.parse(data)).toEqual({ name: 'Analog Studio', slug: 'analog-studio' });
+        items = [workspace];
+        return { status: 201, data: workspace };
+      }
+      return { status: 404 };
     });
+
     renderWorkspace(<WorkspaceList />);
     expect(screen.getByRole('status')).toHaveTextContent('Загружаем рабочие пространства');
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -127,61 +93,134 @@ describe('workspace profile', () => {
     );
     offline = false;
     await user.click(screen.getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByRole('heading', { name: 'Analog Studio' })).toBeInTheDocument();
-  });
-});
+    await user.click(await screen.findByRole('button', { name: 'Создать первый workspace' }));
+    const form = within(screen.getByRole('dialog'));
+    await user.click(form.getByRole('button', { name: 'Сохранить' }));
+    expect(await form.findByText('Введите название длиной до 150 символов')).toBeInTheDocument();
+    await user.type(form.getByRole('textbox', { name: 'Название' }), workspace.name);
+    await user.type(form.getByRole('textbox', { name: 'Slug' }), workspace.slug);
+    await user.click(form.getByRole('button', { name: 'Сохранить' }));
 
-describe('workspace detail', () => {
-  it('creates and removes a project and adds a pending invitation', async () => {
+    expect(await screen.findByRole('link', { name: 'Открыть' })).toHaveAttribute(
+      'href',
+      ROUTES.WORKSPACE(workspace.id),
+    );
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Участие' }), 'joined');
+    expect(screen.getByText('По вашему запросу ничего не найдено')).toBeInTheDocument();
+  });
+
+  it('only lets an admin remove ordinary members', async () => {
+    installWorkspaceTransport(({ url }) => {
+      if (url === path) return { data: { ...workspace, role: 'admin' } };
+      if (url === path + '/members') return { data: members };
+      return { data: [] };
+    });
+
+    renderWorkspace(<WorkspaceDetails id={workspace.id} />);
+    const member = await screen.findByText('Mira');
+    expect(screen.queryByRole('button', { name: 'Изменить роль' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Передать владение' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Удалить из workspace' })).toBeInTheDocument();
+    expect(
+      within(member.closest('li')!).getByRole('button', { name: 'Удалить из workspace' }),
+    ).toBeInTheDocument();
+  });
+
+  it('updates role-sensitive controls after ownership is transferred', async () => {
     const user = userEvent.setup();
-    const workspace = await createWorkspace(actor, { name: 'New team', slug: 'new-team' });
+    let transferred = false;
+    installWorkspaceTransport(({ url, data }) => {
+      if (url === path) return { data: { ...workspace, role: transferred ? 'admin' : 'owner' } };
+      if (url === path + '/members')
+        return {
+          data: transferred
+            ? [{ ...members[0], role: 'admin' }, { ...members[1], role: 'owner' }, members[2]]
+            : members,
+        };
+      if (url === path + '/ownership/transfer') {
+        expect(JSON.parse(data)).toEqual({ userId: 'sam' });
+        transferred = true;
+        return { data: { ...workspace, ownerId: 'sam', role: 'admin' } };
+      }
+      return { data: [] };
+    });
+
     renderWorkspace(<WorkspaceDetails id={workspace.id} />);
-    expect(await screen.findByText('В пространстве пока нет проектов')).toBeInTheDocument();
-    expect(screen.getByText('В пространстве пока нет других участников')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Создать проект' }));
-    const project = within(screen.getByRole('dialog', { name: 'Создать проект' }));
-    await user.type(project.getByLabelText('Название'), 'New Project');
-    await user.type(project.getByLabelText('Описание'), 'Release planning');
-    await user.click(project.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText('Release planning')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'New Project' })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Удалить проект' }));
-    const confirm = within(screen.getByRole('dialog', { name: 'Удалить проект' }));
-    await user.click(confirm.getByRole('button', { name: 'Удалить' }));
-    expect(await screen.findByText('В пространстве пока нет проектов')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Пригласить' }));
-    const invite = within(screen.getByRole('dialog', { name: 'Пригласить' }));
-    await user.type(invite.getByLabelText('Почта'), 'new@example.com');
-    await user.click(invite.getByRole('button', { name: 'Пригласить' }));
-    expect(await screen.findByText('new@example.com')).toBeInTheDocument();
-    expect(screen.getByText('Ожидает принятия')).toBeInTheDocument();
+    const target = await screen.findByText('Sam Lee');
+    await user.click(
+      within(target.closest('li')!).getByRole('button', { name: 'Передать владение' }),
+    );
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Передать владение' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Передать владение' })).not.toBeInTheDocument(),
+    );
+    expect(within(target.closest('li')!).getByText('Владелец')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Удалить workspace' })).not.toBeInTheDocument();
   });
 
-  it('lets the owner change a member role and remove the member', async () => {
+  it('shows the token once and lists and revokes the saved invitation', async () => {
     const user = userEvent.setup();
-    const workspace = (await listWorkspaces(actor)).find((item) => item.access === 'owner')!;
-    renderWorkspace(<WorkspaceDetails id={workspace.id} />);
-    const volunteer = await screen.findByText('Sam Lee');
-    const row = within(volunteer.closest('li')!);
-    await user.click(row.getByRole('button', { name: 'Изменить роль' }));
-    const change = within(screen.getByRole('dialog', { name: 'Изменить роль' }));
-    await user.selectOptions(change.getByRole('combobox', { name: 'Роль' }), 'admin');
-    await user.click(change.getByRole('button', { name: 'Сохранить' }));
-    expect(await row.findByText('Администратор')).toBeInTheDocument();
+    const token = 'x'.repeat(43);
+    let invitation: WorkspaceInvitationDto | undefined;
+    installWorkspaceTransport(({ url, method, data }) => {
+      if (url === path) return { data: workspace };
+      if (url === path + '/invitations' && method === 'post') {
+        expect(JSON.parse(data)).toEqual({ expiresInDays: 7 });
+        invitation = {
+          id: 'invitation-id',
+          workspaceId: workspace.id,
+          invitedBy: actor.id,
+          createdAt: '2026-12-01T00:00:00.000Z',
+          expiresAt: '2026-12-08T00:00:00.000Z',
+          revokedAt: null,
+          status: 'active',
+        };
+        return { data: { ...invitation, token } };
+      }
+      if (url === path + '/invitations/invitation-id' && method === 'delete' && invitation) {
+        invitation = { ...invitation, status: 'revoked' };
+        return { status: 204 };
+      }
+      if (url === path + '/invitations') return { data: invitation ? [invitation] : [] };
+      return { data: [] };
+    });
 
-    await user.click(row.getByRole('button', { name: 'Удалить из workspace' }));
-    const confirm = within(screen.getByRole('dialog', { name: 'Удалить из workspace' }));
-    await user.click(confirm.getByRole('button', { name: 'Удалить' }));
-    await waitFor(() => expect(screen.queryByText('Sam Lee')).not.toBeInTheDocument());
+    renderWorkspace(<WorkspaceDetails id={workspace.id} />);
+    await user.click(await screen.findByRole('button', { name: 'Создать ссылку' }));
+    const form = within(screen.getByRole('dialog'));
+    await user.type(form.getByRole('spinbutton'), '7');
+    await user.click(form.getByRole('button', { name: 'Создать ссылку' }));
+    expect(await form.findByRole('textbox', { name: 'Ссылка-приглашение' })).toHaveValue(
+      window.location.origin + ROUTES.WORKSPACE_JOIN + '#' + token,
+    );
+    await user.click(form.getByRole('button', { name: 'Закрыть' }));
+    expect(screen.queryByDisplayValue(token, { exact: false })).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', { name: 'Отозвать ссылку' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Отозвать ссылку' }),
+    );
+    expect(await screen.findByText('Отозвана')).toBeInTheDocument();
   });
 
-  it('hides management controls from members', async () => {
-    const workspace = (await listWorkspaces(actor)).find((item) => item.access === 'member')!;
-    renderWorkspace(<WorkspaceDetails id={workspace.id} />);
-    expect(await screen.findByRole('heading', { name: 'Community' })).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  it('previews and accepts the invitation from its URL fragment', async () => {
+    const user = userEvent.setup();
+    const token = 'y'.repeat(43);
+    window.history.replaceState(null, '', ROUTES.WORKSPACE_JOIN + '#' + token);
+    installWorkspaceTransport(({ url, data }) => {
+      expect(JSON.parse(data)).toEqual({ token });
+      if (url === '/workspaces/invitations/preview')
+        return { data: { status: 'active', workspaceName: workspace.name } };
+      if (url === '/workspaces/invitations/accept') return { data: workspace };
+      return { status: 404 };
+    });
+    renderWorkspace(<WorkspaceInvitationPage />);
+    expect(await screen.findByText(workspace.name)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Вступить' }));
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith(ROUTES.WORKSPACE(workspace.id)),
+    );
   });
 });

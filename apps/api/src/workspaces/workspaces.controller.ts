@@ -31,10 +31,13 @@ import { AuthErrorDto } from '../auth/auth.dto';
 import { WorkspaceActor, WorkspaceSessionGuard } from './workspace-session.guard';
 import {
   CreateWorkspaceDto,
+  CreateWorkspaceProjectDto,
   TransferWorkspaceOwnershipDto,
   UpdateWorkspaceMemberRoleDto,
   WorkspaceDto,
   WorkspaceMemberDto,
+  WorkspaceProjectDto,
+  WorkspaceSummaryDto,
 } from './workspaces.dto';
 import { WorkspacesService } from './workspaces.service';
 
@@ -57,18 +60,91 @@ export class WorkspacesController {
   }
 
   @Get()
-  @ApiOkResponse({ type: [WorkspaceDto] })
+  @ApiOkResponse({ type: [WorkspaceSummaryDto] })
   list(@WorkspaceActor() actorId: string) {
     return this.workspaces.list(actorId);
   }
 
   @Get(':workspaceId')
   @ApiParam({ name: 'workspaceId', schema: { type: 'string', format: 'uuid' } })
-  @ApiOkResponse({ type: WorkspaceDto })
+  @ApiOkResponse({ type: WorkspaceSummaryDto })
   @ApiBadRequestResponse({ type: AuthErrorDto })
   @ApiNotFoundResponse({ type: AuthErrorDto })
   get(@Param('workspaceId', ParseUUIDPipe) workspaceId: string, @WorkspaceActor() actorId: string) {
     return this.workspaces.get(workspaceId, actorId);
+  }
+
+  @Patch(':workspaceId')
+  @ApiParam({ name: 'workspaceId', schema: { type: 'string', format: 'uuid' } })
+  @ApiOkResponse({ type: WorkspaceDto })
+  @ApiBadRequestResponse({ type: AuthErrorDto })
+  @ApiForbiddenResponse({ type: AuthErrorDto })
+  @ApiNotFoundResponse({ type: AuthErrorDto })
+  @ApiConflictResponse({ type: AuthErrorDto })
+  update(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @WorkspaceActor() actorId: string,
+    @Body() dto: CreateWorkspaceDto,
+  ) {
+    return this.workspaces.update(workspaceId, actorId, dto);
+  }
+
+  @Delete(':workspaceId')
+  @HttpCode(204)
+  @ApiParam({ name: 'workspaceId', schema: { type: 'string', format: 'uuid' } })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({ type: AuthErrorDto })
+  @ApiForbiddenResponse({ type: AuthErrorDto })
+  @ApiNotFoundResponse({ type: AuthErrorDto })
+  @ApiConflictResponse({ type: AuthErrorDto })
+  remove(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @WorkspaceActor() actorId: string,
+  ) {
+    return this.workspaces.remove(workspaceId, actorId);
+  }
+
+  @Get(':workspaceId/projects')
+  @ApiParam({ name: 'workspaceId', schema: { type: 'string', format: 'uuid' } })
+  @ApiOkResponse({ type: [WorkspaceProjectDto] })
+  @ApiBadRequestResponse({ type: AuthErrorDto })
+  @ApiNotFoundResponse({ type: AuthErrorDto })
+  listProjects(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @WorkspaceActor() actorId: string,
+  ) {
+    return this.workspaces.listProjects(workspaceId, actorId);
+  }
+
+  @Post(':workspaceId/projects')
+  @ApiParam({ name: 'workspaceId', schema: { type: 'string', format: 'uuid' } })
+  @ApiCreatedResponse({ type: WorkspaceProjectDto })
+  @ApiBadRequestResponse({ type: AuthErrorDto })
+  @ApiForbiddenResponse({ type: AuthErrorDto })
+  @ApiNotFoundResponse({ type: AuthErrorDto })
+  createProject(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @WorkspaceActor() actorId: string,
+    @Body() dto: CreateWorkspaceProjectDto,
+  ) {
+    return this.workspaces.createProject(workspaceId, actorId, dto);
+  }
+
+  @Delete(':workspaceId/projects/:projectId')
+  @HttpCode(204)
+  @ApiParam({ name: 'workspaceId', schema: { type: 'string', format: 'uuid' } })
+  @ApiParam({ name: 'projectId', schema: { type: 'string', format: 'uuid' } })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({ type: AuthErrorDto })
+  @ApiForbiddenResponse({ type: AuthErrorDto })
+  @ApiNotFoundResponse({ type: AuthErrorDto })
+  @ApiConflictResponse({ type: AuthErrorDto })
+  removeProject(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @WorkspaceActor() actorId: string,
+  ) {
+    return this.workspaces.removeProject(workspaceId, actorId, projectId);
   }
 
   @Get(':workspaceId/members')
