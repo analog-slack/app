@@ -9,8 +9,8 @@ import {
 } from '@packages/api';
 import { useQueryClient } from '@tanstack/react-query';
 
-export function useSessionProfile() {
-  return useAuthProfile({ query: { retry: false, staleTime: 30_000 } });
+export function useSessionProfile(enabled = true) {
+  return useAuthProfile({ query: { enabled, retry: false, staleTime: 30_000 } });
 }
 
 export function useAuthSession() {
