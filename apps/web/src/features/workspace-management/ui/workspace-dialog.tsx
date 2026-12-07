@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LoaderCircle } from 'lucide-react';
 import { type SubmitEvent, useEffect, useId, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { getApiErrorStatus } from '@/shared/api';
@@ -46,6 +46,7 @@ export function WorkspaceDialog({
   const linkInput = useRef<HTMLInputElement>(null);
   const editing = action.kind === 'editWorkspace' ? action.workspace : undefined;
   const {
+    control,
     register,
     handleSubmit,
     setError,
@@ -57,10 +58,12 @@ export function WorkspaceDialog({
       name: editing?.name ?? '',
       slug: editing?.slug ?? '',
       description: '',
+      expiration: 'unlimited',
       expiresInDays: '',
       role: action.kind === 'changeRole' && action.member.role === 'admin' ? 'admin' : 'member',
     },
   });
+  const expiration = useWatch({ control, name: 'expiration' });
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -201,15 +204,32 @@ export function WorkspaceDialog({
             </label>
           )}
           {action.kind === 'createInvitation' && (
-            <TextField
-              label={copy.fields.expiration}
-              error={errors.expiresInDays?.message}
-              type="number"
-              min={1}
-              max={365}
-              step={1}
-              {...register('expiresInDays')}
-            />
+            <>
+              <label className="block space-y-1.5 text-sm font-medium">
+                <span>{copy.fields.expiration}</span>
+                <select
+                  className="block h-11 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                  {...register('expiration')}
+                >
+                  <option value="unlimited">{copy.invite.unlimited}</option>
+                  <option value="7">{copy.invite.sevenDays}</option>
+                  <option value="30">{copy.invite.thirtyDays}</option>
+                  <option value="custom">{copy.invite.customExpiration}</option>
+                </select>
+              </label>
+              {expiration === 'custom' && (
+                <TextField
+                  label={copy.fields.expirationDays}
+                  error={errors.expiresInDays?.message}
+                  type="number"
+                  min={1}
+                  max={365}
+                  step={1}
+                  required
+                  {...register('expiresInDays')}
+                />
+              )}
+            </>
           )}
           {action.kind === 'changeRole' && (
             <label className="block space-y-1.5 text-sm font-medium">

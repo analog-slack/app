@@ -48,6 +48,7 @@ export function createActionSchema(action: WorkspaceAction, t: Dictionary['works
       name: z.string().trim(),
       slug: z.string().trim().toLowerCase(),
       description: z.string().trim(),
+      expiration: z.enum(['unlimited', '7', '30', 'custom']),
       expiresInDays: z.string().trim(),
       role: workspaceRole,
     })
@@ -66,7 +67,7 @@ export function createActionSchema(action: WorkspaceAction, t: Dictionary['works
           ctx.addIssue({ code: 'custom', path: ['slug'], message: t.validation.slug });
         }
       }
-      if (action.kind === 'createInvitation' && values.expiresInDays !== '') {
+      if (action.kind === 'createInvitation' && values.expiration === 'custom') {
         const days = Number(values.expiresInDays);
         if (!Number.isInteger(days) || days < 1 || days > 365) {
           ctx.addIssue({
@@ -82,7 +83,7 @@ export function createActionSchema(action: WorkspaceAction, t: Dictionary['works
 export type ActionValues = z.output<ReturnType<typeof createActionSchema>>;
 
 export async function submitAction(action: WorkspaceAction, values: ActionValues) {
-  const { name, slug, description, expiresInDays, role } = values;
+  const { name, slug, description, expiration, expiresInDays, role } = values;
   switch (action.kind) {
     case 'createWorkspace':
       return workspacesCreate({ name, slug });
@@ -94,10 +95,12 @@ export async function submitAction(action: WorkspaceAction, values: ActionValues
       return workspacesCreateProject(action.workspaceId, { name, description });
     case 'removeProject':
       return workspacesRemoveProject(action.project.workspaceId, action.project.id);
-    case 'createInvitation':
+    case 'createInvitation': {
+      const days = expiration === 'custom' ? expiresInDays : expiration;
       return workspacesCreateInvitation(action.workspaceId, {
-        expiresInDays: expiresInDays === '' ? undefined : Number(expiresInDays),
+        expiresInDays: days === 'unlimited' ? undefined : Number(days),
       });
+    }
     case 'revokeInvitation':
       return workspacesRevokeInvitation(action.workspaceId, action.invitationId);
     case 'removeMember':

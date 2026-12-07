@@ -44,6 +44,13 @@ export const Disabled: Story = {
     </WorkspaceStoryFixture>
   ),
 };
+export const Expired: Story = {
+  render: () => (
+    <WorkspaceStoryFixture mode="expired">
+      {() => <WorkspaceInvitationPage />}
+    </WorkspaceStoryFixture>
+  ),
+};
 export const WithError: Story = {
   render: () => (
     <WorkspaceStoryFixture mode="error">{() => <WorkspaceInvitationPage />}</WorkspaceStoryFixture>

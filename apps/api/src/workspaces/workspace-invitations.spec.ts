@@ -162,6 +162,10 @@ it('previews invitations for guests and members without joining a workspace', as
     data: { expiresAt: new Date() },
   });
   expect(await (await preview()).json()).toEqual({ status: 'expired' });
+  expect(await (await preview(owner.cookie)).json()).toMatchObject({
+    status: 'alreadyMember',
+    workspaceId: workspace.id,
+  });
   expect((await revoke(id)).status).toBe(204);
   expect(await (await preview(outsider.cookie)).json()).toEqual({ status: 'revoked' });
   expect(await (await preview(owner.cookie)).json()).toMatchObject({

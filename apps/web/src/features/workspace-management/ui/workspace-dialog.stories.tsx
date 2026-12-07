@@ -44,7 +44,7 @@ export const Disabled: Story = {
     onSubmit: () => new Promise<void>(() => {}),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole('spinbutton'), '7');
+    await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Срок действия' }), '7');
     await userEvent.click(canvas.getByRole('button', { name: 'Создать ссылку' }));
   },
 };

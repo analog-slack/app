@@ -190,7 +190,12 @@ describe('workspaces', () => {
     renderWorkspace(<WorkspaceDetails id={workspace.id} />);
     await user.click(await screen.findByRole('button', { name: 'Создать ссылку' }));
     const form = within(screen.getByRole('dialog'));
-    await user.type(form.getByRole('spinbutton'), '7');
+    const expiration = form.getByRole('combobox', { name: 'Срок действия' });
+    expect(expiration).toHaveValue('unlimited');
+    expect(form.getByRole('option', { name: '7 дней' })).toBeInTheDocument();
+    expect(form.getByRole('option', { name: '30 дней' })).toBeInTheDocument();
+    await user.selectOptions(expiration, 'custom');
+    await user.type(form.getByRole('spinbutton', { name: 'Количество дней' }), '7');
     await user.click(form.getByRole('button', { name: 'Создать ссылку' }));
     expect(await form.findByRole('textbox', { name: 'Ссылка-приглашение' })).toHaveValue(
       window.location.origin + ROUTES.WORKSPACE_JOIN + '#' + token,
@@ -203,6 +208,56 @@ describe('workspaces', () => {
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Отозвать ссылку' }),
     );
     expect(await screen.findByText('Отозвана')).toBeInTheDocument();
+  });
+
+  it('redirects an existing member as soon as the invitation is previewed', async () => {
+    const token = 'm'.repeat(43);
+    window.history.replaceState(null, '', ROUTES.WORKSPACE_JOIN + '#' + token);
+    const requests: Array<string | undefined> = [];
+    installWorkspaceTransport(({ url, data }) => {
+      requests.push(url);
+      if (url !== '/workspaces/invitations/preview') return { status: 404 };
+      expect(JSON.parse(data)).toEqual({ token });
+      return {
+        data: { status: 'alreadyMember', workspaceId: workspace.id, workspaceName: workspace.name },
+      };
+    });
+
+    renderWorkspace(<WorkspaceInvitationPage />);
+
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(ROUTES.WORKSPACE(workspace.id)),
+    );
+    expect(screen.queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Вступить' })).not.toBeInTheDocument();
+    expect(requests).toEqual(['/workspaces/invitations/preview']);
+  });
+
+  it.each([
+    { session: 'guest', signedIn: false },
+    { session: 'signed-in nonmember', signedIn: true },
+  ])('explains that a known link has expired for a $session', async ({ signedIn }) => {
+    const token = 'e'.repeat(43);
+    window.history.replaceState(null, '', ROUTES.WORKSPACE_JOIN + '#' + token);
+    if (!signedIn) client.removeQueries({ queryKey: getAuthProfileQueryKey() });
+    const requests: Array<string | undefined> = [];
+    installWorkspaceTransport(({ url, data }) => {
+      if (url === getAuthProfileQueryKey()[0]) return { status: 401 };
+      requests.push(url);
+      if (url !== '/workspaces/invitations/preview') return { status: 404 };
+      expect(JSON.parse(data)).toEqual({ token });
+      return { data: { status: 'expired' } };
+    });
+
+    renderWorkspace(<WorkspaceInvitationPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Срок действия ссылки-приглашения истёк.',
+    );
+    expect(screen.queryByRole('button', { name: 'Вступить' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Войти' })).not.toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(requests).toEqual(['/workspaces/invitations/preview']);
   });
 
   it('previews and accepts the invitation from its URL fragment', async () => {

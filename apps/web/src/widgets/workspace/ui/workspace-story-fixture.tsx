@@ -20,7 +20,7 @@ export function WorkspaceStoryFixture({
   access = 'owner',
 }: {
   children: (id: string) => ReactNode;
-  mode?: 'default' | 'loading' | 'error' | 'empty' | 'active' | 'revoked';
+  mode?: 'default' | 'loading' | 'error' | 'empty' | 'active' | 'expired' | 'revoked';
   access?: WorkspaceSummaryDto['role'];
 }) {
   const [client] = useState(() => {
@@ -42,12 +42,8 @@ export function WorkspaceStoryFixture({
       if (mode === 'error') return { status: 503 };
       if (path === '/workspaces') return { data: mode === 'empty' ? [] : [workspace] };
       if (path === '/workspaces/invitations/preview') {
-        return {
-          data: {
-            status: mode === 'revoked' ? 'revoked' : 'active',
-            workspaceName: workspace.name,
-          },
-        };
+        if (mode === 'expired' || mode === 'revoked') return { data: { status: mode } };
+        return { data: { status: 'active', workspaceName: workspace.name } };
       }
       if (path === url) return { data: workspace };
       if (path === url + '/members') {

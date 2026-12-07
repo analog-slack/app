@@ -111,9 +111,15 @@ function InvitationPreview({ token, signedIn }: { token: string; signedIn: boole
     error: acceptError,
   } = useWorkspacesAcceptInvitation({ mutation: { gcTime: 0 } });
 
+  const existingWorkspaceId = data?.status === 'alreadyMember' ? data.workspaceId : undefined;
+
   useEffect(() => {
     preview({ data: { token } });
   }, [preview, token]);
+
+  useEffect(() => {
+    if (existingWorkspaceId) router.replace(ROUTES.WORKSPACE(existingWorkspaceId));
+  }, [existingWorkspaceId, router]);
 
   function preserveInvitation() {
     try {
@@ -150,10 +156,18 @@ function InvitationPreview({ token, signedIn }: { token: string; signedIn: boole
   if (isPending || isError || !data) {
     return <WorkspaceQueryState error={isError} onRetry={() => preview({ data: { token } })} />;
   }
+  if (data.status === 'alreadyMember') {
+    return (
+      <WorkspaceQueryState
+        error={!existingWorkspaceId}
+        onRetry={() => preview({ data: { token } })}
+      />
+    );
+  }
   if (data.status === 'expired' || data.status === 'revoked') {
     return (
       <p role="alert" className="text-destructive">
-        {copy.invite[data.status]}
+        {data.status === 'expired' ? copy.invite.expiredLink : copy.invite.revoked}
       </p>
     );
   }
@@ -163,16 +177,7 @@ function InvitationPreview({ token, signedIn }: { token: string; signedIn: boole
       {data.workspaceName && (
         <p className="wrap-break-word text-lg font-semibold">{data.workspaceName}</p>
       )}
-      {data.status === 'alreadyMember' && data.workspaceId ? (
-        <>
-          <p className="text-muted-foreground">{copy.invite.alreadyMember}</p>
-          <Button asChild>
-            <Link href={ROUTES.WORKSPACE(data.workspaceId)} replace>
-              {copy.open}
-            </Link>
-          </Button>
-        </>
-      ) : signedIn ? (
+      {signedIn ? (
         <>
           <Button disabled={accepting || accepted} onClick={join}>
             {copy.invite.join}
