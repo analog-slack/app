@@ -10,32 +10,34 @@ import { useI18n } from '@/shared/i18n';
 
 import { useSessionProfile } from '../model/use-auth-session';
 
-export function AuthBoundary({
-  mode,
-  children,
-}: {
-  mode: 'guest' | 'protected';
-  children: ReactNode;
-}) {
+type AuthBoundaryProps =
+  | { mode: 'guest' | 'protected'; children: ReactNode }
+  | { mode: 'landing'; hasSessionCookie: boolean; children: ReactNode };
+
+export function AuthBoundary(props: AuthBoundaryProps) {
+  const { mode, children } = props;
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useI18n();
-  const profile = useSessionProfile();
-  const guest = mode === 'guest';
+  const checkSession = props.mode !== 'landing' || props.hasSessionCookie;
+  const profile = useSessionProfile(checkSession);
   const unauthorized = getApiErrorStatus(profile.error) === 401;
   const authenticated = profile.isSuccess;
 
   useEffect(() => {
-    if (guest && authenticated) {
+    if (mode === 'landing' && authenticated) {
+      router.replace(ROUTES.PROFILE);
+    } else if (mode === 'guest' && authenticated) {
       router.replace(getSafeReturnTo(new URLSearchParams(window.location.search).get('returnTo')));
-    } else if (!guest && unauthorized) {
+    } else if (mode === 'protected' && unauthorized) {
       router.replace(withReturnTo(ROUTES.LOGIN, pathname + window.location.search));
     }
-  }, [authenticated, guest, pathname, router, unauthorized]);
+  }, [authenticated, mode, pathname, router, unauthorized]);
 
-  if (guest && !authenticated) return children;
-  if (!guest && authenticated) return children;
-  if (!guest && profile.isError && !unauthorized) {
+  if (mode === 'guest' && !authenticated) return children;
+  if (mode === 'landing' && !authenticated && (!checkSession || profile.isError)) return children;
+  if (mode === 'protected' && authenticated) return children;
+  if (mode === 'protected' && profile.isError && !unauthorized) {
     return (
       <div className="space-y-4">
         <p role="alert" className="text-sm text-destructive">
