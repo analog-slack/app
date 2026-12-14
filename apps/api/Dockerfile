@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:24-alpine
 RUN apk add --no-cache openssl && npm i -g pnpm@10
 WORKDIR /app
 COPY . .

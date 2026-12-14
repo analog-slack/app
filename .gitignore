@@ -10,3 +10,5 @@ next-env.d.ts
 .DS_Store
 *.log
 .*
+!openspec/changes/**/.openspec.yaml
+PROJECT_OVERVIEW.md
