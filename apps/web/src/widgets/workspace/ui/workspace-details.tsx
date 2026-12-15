@@ -15,7 +15,6 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 
-import { Button } from '@/components/ui/button';
 import { canRemoveMember, canManageWorkspace } from '@/entities/workspace';
 import { useSessionProfile } from '@/features/auth';
 import {
@@ -26,6 +25,7 @@ import {
 import { getApiErrorStatus } from '@/shared/api';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
+import { Button } from '@/shared/ui';
 
 import { refreshWorkspaceQueries } from '../model/queries';
 import { WorkspaceQueryState } from './workspace-query-state';

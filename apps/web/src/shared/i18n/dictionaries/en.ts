@@ -139,6 +139,7 @@ export const en: Dictionary = {
     fields: {
       name: 'Username',
       email: 'Email',
+      showPassword: 'Show password',
       password: 'Password',
       confirm: 'Repeat password',
     },

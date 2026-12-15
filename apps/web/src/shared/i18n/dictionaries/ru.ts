@@ -137,6 +137,7 @@ export const ru = {
     fields: {
       name: 'Имя пользователя',
       email: 'Почта',
+      showPassword: 'Показать пароль',
       password: 'Пароль',
       confirm: 'Повторите пароль',
     },

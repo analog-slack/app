@@ -1,33 +1,17 @@
-import { Button } from '@/components/ui/button';
 import { useI18n } from '@/shared/i18n';
+import { Card, ErrorState, Skeleton } from '@/shared/ui';
 
 export function WorkspaceQueryState({ error, onRetry }: { error: boolean; onRetry: () => void }) {
   const { t } = useI18n();
-
-  if (error) {
+  if (error)
     return (
-      <div className="space-y-3 rounded-xl border border-border bg-card p-5">
-        <p role="alert" className="text-sm text-destructive">
-          {t.workspaces.errors.load}
-        </p>
-        <Button variant="outline" onClick={onRetry}>
-          {t.auth.retry}
-        </Button>
-      </div>
+      <ErrorState message={t.workspaces.errors.load} retryLabel={t.auth.retry} onRetry={onRetry} />
     );
-  }
-
   return (
-    <div role="status" className="space-y-3 rounded-xl border border-border bg-card p-5">
+    <Card role="status" className="space-y-3">
       <span className="sr-only">{t.workspaces.loading}</span>
-      <div
-        aria-hidden="true"
-        className="h-5 w-1/2 animate-pulse rounded bg-muted motion-reduce:animate-none"
-      />
-      <div
-        aria-hidden="true"
-        className="h-4 w-3/4 animate-pulse rounded bg-muted motion-reduce:animate-none"
-      />
-    </div>
+      <Skeleton className="w-1/2" />
+      <Skeleton className="h-4 w-3/4" />
+    </Card>
   );
 }

@@ -12,12 +12,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useSyncExternalStore } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { invitationToken } from '@/entities/workspace';
 import { useSessionProfile } from '@/features/auth';
 import { getApiErrorStatus } from '@/shared/api';
 import { ROUTES, withReturnTo } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
+import { Button } from '@/shared/ui';
 
 import { WorkspaceQueryState } from './workspace-query-state';
 

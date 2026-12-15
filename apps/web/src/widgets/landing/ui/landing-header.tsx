@@ -2,11 +2,10 @@
 
 import Link from 'next/link';
 
-import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/shared/config';
 import { LocaleSwitch, useI18n } from '@/shared/i18n';
 import { ThemeToggle } from '@/shared/theme';
-import { Logo } from '@/shared/ui';
+import { Button, Logo } from '@/shared/ui';
 
 export function LandingHeader() {
   const { t } = useI18n();

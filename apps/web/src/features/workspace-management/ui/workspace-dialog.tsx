@@ -1,15 +1,13 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { LoaderCircle } from 'lucide-react';
 import { type SubmitEvent, useEffect, useId, useRef, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 
-import { Button } from '@/components/ui/button';
 import { getApiErrorStatus } from '@/shared/api';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
-import { TextField } from '@/shared/ui';
+import { Button, Select, TextField, Textarea } from '@/shared/ui';
 
 import {
   createActionSchema,
@@ -47,7 +45,6 @@ export function WorkspaceDialog({
   const editing = action.kind === 'editWorkspace' ? action.workspace : undefined;
   const {
     control,
-    register,
     handleSubmit,
     setError,
     clearErrors,
@@ -175,73 +172,90 @@ export function WorkspaceDialog({
       ) : (
         <form aria-busy={isSubmitting} noValidate onSubmit={save} className="mt-5 space-y-4">
           {(workspaceForm || action.kind === 'addProject') && (
-            <TextField
-              label={copy.fields.name}
-              error={errors.name?.message}
-              required
-              {...register('name')}
+            <Controller
+              control={control}
+              name="name"
+              render={({ field }) => (
+                <TextField
+                  label={copy.fields.name}
+                  error={errors.name?.message}
+                  required
+                  {...field}
+                />
+              )}
             />
           )}
           {workspaceForm && (
-            <TextField
-              label={copy.fields.slug}
-              error={errors.slug?.message}
-              maxLength={150}
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              {...register('slug')}
+            <Controller
+              control={control}
+              name="slug"
+              render={({ field }) => (
+                <TextField
+                  label={copy.fields.slug}
+                  error={errors.slug?.message}
+                  maxLength={150}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  {...field}
+                />
+              )}
             />
           )}
           {action.kind === 'addProject' && (
-            <label className="block space-y-1.5 text-sm font-medium">
-              <span>{copy.fields.description}</span>
-              <textarea
-                rows={3}
-                className="block w-full rounded-md border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-                {...register('description')}
-              />
-            </label>
+            <Controller
+              control={control}
+              name="description"
+              render={({ field }) => (
+                <Textarea label={copy.fields.description} {...field} rows={3} />
+              )}
+            />
           )}
           {action.kind === 'createInvitation' && (
             <>
-              <label className="block space-y-1.5 text-sm font-medium">
-                <span>{copy.fields.expiration}</span>
-                <select
-                  className="block h-11 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-                  {...register('expiration')}
-                >
-                  <option value="unlimited">{copy.invite.unlimited}</option>
-                  <option value="7">{copy.invite.sevenDays}</option>
-                  <option value="30">{copy.invite.thirtyDays}</option>
-                  <option value="custom">{copy.invite.customExpiration}</option>
-                </select>
-              </label>
+              <Controller
+                control={control}
+                name="expiration"
+                render={({ field }) => (
+                  <Select label={copy.fields.expiration} {...field}>
+                    <option value="unlimited">{copy.invite.unlimited}</option>
+                    <option value="7">{copy.invite.sevenDays}</option>
+                    <option value="30">{copy.invite.thirtyDays}</option>
+                    <option value="custom">{copy.invite.customExpiration}</option>
+                  </Select>
+                )}
+              />
               {expiration === 'custom' && (
-                <TextField
-                  label={copy.fields.expirationDays}
-                  error={errors.expiresInDays?.message}
-                  type="number"
-                  min={1}
-                  max={365}
-                  step={1}
-                  required
-                  {...register('expiresInDays')}
+                <Controller
+                  control={control}
+                  name="expiresInDays"
+                  render={({ field }) => (
+                    <TextField
+                      label={copy.fields.expirationDays}
+                      error={errors.expiresInDays?.message}
+                      type="number"
+                      min={1}
+                      max={365}
+                      step={1}
+                      required
+                      {...field}
+                    />
+                  )}
                 />
               )}
             </>
           )}
           {action.kind === 'changeRole' && (
-            <label className="block space-y-1.5 text-sm font-medium">
-              <span>{copy.fields.role}</span>
-              <select
-                className="block h-11 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-                {...register('role')}
-              >
-                <option value="admin">{copy.roles.admin}</option>
-                <option value="member">{copy.roles.member}</option>
-              </select>
-            </label>
+            <Controller
+              control={control}
+              name="role"
+              render={({ field }) => (
+                <Select label={copy.fields.role} {...field}>
+                  <option value="admin">{copy.roles.admin}</option>
+                  <option value="member">{copy.roles.member}</option>
+                </Select>
+              )}
+            />
           )}
           {errors.root?.message && (
             <p role="alert" className="text-sm text-destructive">
@@ -261,9 +275,8 @@ export function WorkspaceDialog({
             <Button
               type="submit"
               variant={destructive ? 'destructive' : 'default'}
-              disabled={isSubmitting}
+              loading={isSubmitting}
             >
-              {isSubmitting && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}
               {action.kind === 'transferOwnership' ||
               action.kind === 'createInvitation' ||
               action.kind === 'revokeInvitation'

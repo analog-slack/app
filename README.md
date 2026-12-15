@@ -41,8 +41,24 @@ pnpm dev
 ## Команды
 
 - `pnpm lint | typecheck | test | build`
-- `pnpm --filter web storybook`
-- `cd apps/web && pnpm dlx shadcn@latest add input` — добавить компонент shadcn
+- `pnpm storybook` — открыть [Storybook](http://127.0.0.1:6006) локально
+- `pnpm build-storybook` — собрать статический каталог в `apps/web/storybook-static`
+
+## Компоненты интерфейса
+
+Обе команды работают из корня репозитория и из `apps/web`. В корне они также собирают `@app/shared`.
+В Storybook откройте **Shared → Overview** для интерактивного примера или **Shared → Foundations** для цветов, шрифтов и иконок. Тема переключается на панели инструментов.
+
+Импортируйте компоненты через `@/shared/ui`. Для каждого компонента в `apps/web/src/shared/ui` есть отдельный каталог с реализацией, историями и RTL-тестами. Например, `Button/Button.tsx`, `Button/Button.stories.tsx`, `Button/Button.test.tsx`.
+
+```tsx
+import { Button, TextField } from '@/shared/ui';
+
+<TextField label="Название" value={name} onChange={setName} />
+<Button variant="secondary" loading={isSaving} onClick={save}>Сохранить</Button>
+```
+
+Поля передают в `onChange` только значение. Для `Checkbox` и `Switch` это `boolean` (управляемый проп `checked`), для `Radio`, `Select` и текстовых полей — строка. Для React Hook Form используйте `Controller`, как в `features/auth/ui/login-form.tsx`.
 
 ## Прод
 

@@ -5,9 +5,9 @@ import { LoaderCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
+import { Button } from '@/shared/ui';
 
 import { useAuthSession, useSessionProfile } from '../model/use-auth-session';
 

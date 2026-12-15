@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@/shared/ui';
 
 import { AuthBoundary } from './auth-boundary';
 import { AuthStoryFixture } from './auth-story-fixture';

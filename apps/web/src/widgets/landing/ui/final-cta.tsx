@@ -2,10 +2,9 @@
 
 import Link from 'next/link';
 
-import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
-import { Reveal } from '@/shared/ui';
+import { Button, Reveal } from '@/shared/ui';
 
 export function FinalCta() {
   const { t } = useI18n();
