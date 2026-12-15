@@ -61,14 +61,14 @@ function WorkspaceListContent() {
   return (
     <section aria-labelledby="workspaces-title" className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2
+        <h1
           id="workspaces-title"
           ref={titleRef}
           tabIndex={-1}
           className="font-display text-2xl font-semibold tracking-tight"
         >
           {copy.title}
-        </h2>
+        </h1>
         {query.data && query.data.length > 0 && (
           <Button onClick={() => setAction({ kind: 'createWorkspace' })}>
             <Plus aria-hidden="true" className="size-4" />

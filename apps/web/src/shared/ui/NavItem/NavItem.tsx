@@ -10,6 +10,7 @@ export function NavItem({
   trailing,
   active,
   unread,
+  onNavigate,
 }: {
   label: string;
   href: string;
@@ -17,10 +18,12 @@ export function NavItem({
   trailing?: ReactNode;
   active?: boolean;
   unread?: boolean;
+  onNavigate?: () => void;
 }) {
   return (
     <Link
       href={href}
+      onNavigate={onNavigate}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'flex h-[42px] items-center gap-2 rounded-md px-3 text-foreground hover:bg-accent hover:no-underline',

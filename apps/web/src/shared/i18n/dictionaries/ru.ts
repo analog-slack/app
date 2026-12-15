@@ -20,6 +20,14 @@ export const ru = {
     switchLocale: 'Switch to English',
     otherLocale: 'EN',
   },
+  shell: {
+    account: 'Меню профиля',
+    navigation: 'Навигация по проектам',
+    workspaceInfo: 'Информация о пространстве',
+    allWorkspaces: 'Все пространства',
+    chats: { general: 'общий', announcements: 'объявления', team: 'команда' },
+    chatPlaceholder: 'Здесь появятся сообщения чата',
+  },
   hero: {
     title: 'Обсуждайте задачу там, где она живёт',
     subtitle:

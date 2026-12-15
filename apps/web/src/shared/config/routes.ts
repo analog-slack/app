@@ -4,6 +4,9 @@ export const ROUTES = {
   REGISTER: '/register',
   PROFILE: '/profile',
   WORKSPACE_JOIN: '/workspaces/join',
+  WORKSPACES: '/profile/workspaces',
+  CHAT: (workspaceId: string, projectId: string, chatId: string) =>
+    `/profile/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/chats/${encodeURIComponent(chatId)}`,
   WORKSPACE: (id: string) => `/profile/workspaces/${encodeURIComponent(id)}`,
 } as const;
 

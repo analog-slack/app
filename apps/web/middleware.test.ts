@@ -19,12 +19,16 @@ describe('auth middleware', () => {
     expect(response.headers.get('cache-control')).toContain('no-store');
   });
 
-  it('preserves the workspace detail route when login is required', () => {
-    const request = new NextRequest('http://localhost:3000/profile/workspaces/workspace-id');
+  it.each([
+    '/profile/workspaces',
+    '/profile/workspaces/workspace-id',
+    '/profile/workspaces/workspace-id/projects/project-id/chats/general',
+  ])('preserves %s when login is required', (path) => {
+    const request = new NextRequest(new URL(path, 'http://localhost:3000'));
     const response = middleware(request);
     const location = new URL(response.headers.get('location') ?? '');
 
-    expect(location.searchParams.get('returnTo')).toBe('/profile/workspaces/workspace-id');
+    expect(location.searchParams.get('returnTo')).toBe(path);
   });
 
   it('continues to the profile when a session cookie is present', () => {

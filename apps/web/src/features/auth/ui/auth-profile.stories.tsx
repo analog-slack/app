@@ -33,19 +33,19 @@ export const Loading: Story = {
 export const Disabled: Story = {
   render: () => (
     <AuthStoryFixture signedIn>
-      <AuthProfile />
+      <div inert className="opacity-50">
+        <AuthProfile />
+      </div>
     </AuthStoryFixture>
   ),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Выйти' }));
-  },
 };
 
 export const WithError: Story = {
   render: () => (
-    <AuthStoryFixture signedIn response="error">
-      <AuthProfile />
+    <AuthStoryFixture response="error">
+      <AuthBoundary mode="protected">
+        <AuthProfile />
+      </AuthBoundary>
     </AuthStoryFixture>
   ),
-  play: Disabled.play,
 };
