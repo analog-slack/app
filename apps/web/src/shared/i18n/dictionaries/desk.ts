@@ -3,6 +3,9 @@ export const ruDesk = {
     title: 'Доска задач',
     selectProject: 'Выберите проект',
     selectProjectHint: 'Нажмите на проект в списке слева, чтобы открыть его канбан-доску.',
+    projectNotFound: 'Проект не найден',
+    projectNotFoundHint: 'Возможно, проект был удалён или у вас нет к нему доступа.',
+    backToWorkspace: 'К пространству',
   },
   columns: {
     todo: 'Нужно сделать',
@@ -70,6 +73,9 @@ export const enDesk: typeof ruDesk = {
     title: 'Task board',
     selectProject: 'Select a project',
     selectProjectHint: 'Click a project in the list on the left to open its kanban board.',
+    projectNotFound: 'Project not found',
+    projectNotFoundHint: 'The project may have been deleted or you no longer have access to it.',
+    backToWorkspace: 'Back to workspace',
   },
   columns: {
     todo: 'To do',

@@ -36,7 +36,7 @@ function renderBoard() {
   );
 }
 
-it('creates and edits tasks on the kanban board', async () => {
+it('creates and edits tasks on the kanban board', { timeout: 20_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 

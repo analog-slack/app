@@ -38,6 +38,23 @@ it('открывает проекты отдельно и связывает к�
     ROUTES.CHAT('design', 'web', 'general'),
     ROUTES.CHAT('design', 'mobile', 'general'),
   ]);
+  const taskLinks = screen.getAllByRole('link', { name: 'Задачи' });
+  expect(taskLinks.map((link) => link.getAttribute('href'))).toEqual([
+    ROUTES.PROJECT_TASKS('design', 'web'),
+    ROUTES.PROJECT_TASKS('design', 'mobile'),
+  ]);
+});
+
+it('ставит «Задачи» первым пунктом проекта и открывает доску', () => {
+  useParams.mockReturnValue({ id: 'design', projectId: 'web' });
+  render(shell());
+  const details = screen.getByText('Web').closest('details');
+  expect(details).not.toBeNull();
+  if (!details) throw new Error('project details not found');
+  const links = within(details).getAllByRole('link');
+  expect(links[0]).toHaveAccessibleName('Задачи');
+  expect(links[0]).toHaveAttribute('href', ROUTES.PROJECT_TASKS('design', 'web'));
+  expect(links[0]).toHaveAttribute('aria-current', 'page');
 });
 
 it('отмечает открытый чат и показывает ссылки на пространства и управление', async () => {

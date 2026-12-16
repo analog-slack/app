@@ -8,6 +8,8 @@ export const ROUTES = {
   CHAT: (workspaceId: string, projectId: string, chatId: string) =>
     `/profile/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/chats/${encodeURIComponent(chatId)}`,
   WORKSPACE: (id: string) => `/profile/workspaces/${encodeURIComponent(id)}`,
+  PROJECT_TASKS: (workspaceId: string, projectId: string) =>
+    `/profile/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}`,
 } as const;
 
 const LOCAL_ORIGIN = 'https://analog-slack.invalid';

@@ -1,5 +1,14 @@
 import { useWorkspacesList, useWorkspacesListProjects } from '@packages/api';
-import { Boxes, Check, ChevronsUpDown, Folder, Hash, Info, Layers } from 'lucide-react';
+import {
+  Boxes,
+  Check,
+  ChevronsUpDown,
+  Folder,
+  Hash,
+  Info,
+  Layers,
+  SquareKanban,
+} from 'lucide-react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -114,6 +123,13 @@ function ProjectList({ workspaceId, onNavigate }: SidebarProps & { workspaceId: 
               </span>
             }
           >
+            <NavItem
+              href={ROUTES.PROJECT_TASKS(workspaceId, project.id)}
+              onNavigate={onNavigate}
+              label={t.shell.tasks}
+              icon={SquareKanban}
+              active={projectId === project.id && !chatId}
+            />
             {PREVIEW_CHATS.map((chat) => (
               <NavItem
                 key={chat}

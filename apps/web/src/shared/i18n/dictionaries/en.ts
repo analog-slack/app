@@ -28,6 +28,7 @@ export const en: Dictionary = {
     navigation: 'Project navigation',
     workspaceInfo: 'Workspace information',
     allWorkspaces: 'All workspaces',
+    tasks: 'Tasks',
     chats: { general: 'general', announcements: 'announcements', team: 'team' },
     chatPlaceholder: 'Chat messages will appear here',
   },

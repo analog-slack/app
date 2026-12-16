@@ -26,6 +26,7 @@ export const ru = {
     navigation: 'Навигация по проектам',
     workspaceInfo: 'Информация о пространстве',
     allWorkspaces: 'Все пространства',
+    tasks: 'Задачи',
     chats: { general: 'общий', announcements: 'объявления', team: 'команда' },
     chatPlaceholder: 'Здесь появятся сообщения чата',
   },

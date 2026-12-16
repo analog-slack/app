@@ -280,8 +280,7 @@ describe('workspaces', () => {
     );
   });
 
-  it('opens the task board after selecting a project', async () => {
-    const user = userEvent.setup();
+  it('links a project to its task board', async () => {
     const project = {
       id: 'project-web',
       workspaceId: workspace.id,
@@ -298,11 +297,10 @@ describe('workspaces', () => {
     });
 
     renderWorkspace(<WorkspaceDetails id={workspace.id} />);
-    expect(screen.queryByRole('heading', { name: 'Доска задач' })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: /Web/ }));
 
-    expect(await screen.findByRole('heading', { name: 'Доска задач' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Нужно сделать' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Web/ })).toHaveAttribute(
+      'href',
+      ROUTES.PROJECT_TASKS(workspace.id, project.id),
+    );
   });
 });
