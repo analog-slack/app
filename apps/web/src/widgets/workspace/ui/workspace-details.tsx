@@ -9,12 +9,13 @@ import {
   type WorkspaceSummaryDto,
 } from '@packages/api';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Folder, Plus, UserPlus } from 'lucide-react';
+import { ArrowLeft, Folder, Plus, SquareKanban, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 
+import { createMockTasks, type Task } from '@/entities/task';
 import { canRemoveMember, canManageWorkspace } from '@/entities/workspace';
 import { useSessionProfile } from '@/features/auth';
 import {
@@ -25,9 +26,11 @@ import {
 import { getApiErrorStatus } from '@/shared/api';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
-import { Button } from '@/shared/ui';
+import { Button, EmptyState } from '@/shared/ui';
+import { cn } from '@/lib/utils';
 
 import { refreshWorkspaceQueries } from '../model/queries';
+import { ProjectBoard } from './project-board';
 import { WorkspaceQueryState } from './workspace-query-state';
 
 export function WorkspaceDetails({ id }: { id: string }) {
@@ -57,12 +60,24 @@ function WorkspaceDetailsContent({ id }: { id: string }) {
   const members = membersQuery.data;
   const projects = projectsQuery.data;
   const [action, setAction] = useState<WorkspaceAction | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [tasksByProject, setTasksByProject] = useState<Record<string, Task[]>>({});
+  const selectedProject = projects?.find((project) => project.id === selectedProjectId) ?? null;
   const membersTitle = useRef<HTMLHeadingElement>(null);
   const invitationsTitle = useRef<HTMLHeadingElement>(null);
   const projectsTitle = useRef<HTMLHeadingElement>(null);
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
 
   async function onSaved(saved: WorkspaceAction) {
+    if (saved.kind === 'removeProject') {
+      if (saved.project.id === selectedProjectId) setSelectedProjectId(null);
+      setTasksByProject((current) => {
+        if (!(saved.project.id in current)) return current;
+        const next = { ...current };
+        delete next[saved.project.id];
+        return next;
+      });
+    }
     if (saved.kind === 'deleteWorkspace') {
       client.setQueryData<WorkspaceSummaryDto[]>(getWorkspacesListQueryKey(), (items) =>
         items?.filter((item) => item.id !== id),
@@ -78,8 +93,22 @@ function WorkspaceDetailsContent({ id }: { id: string }) {
     await refreshWorkspaceQueries(client, saved);
   }
 
+  function handleSelectProject(projectId: string) {
+    setSelectedProjectId(projectId);
+    setTasksByProject((current) =>
+      current[projectId] ? current : { ...current, [projectId]: createMockTasks(t.desk) },
+    );
+  }
+
+  function updateProjectTasks(projectId: string, update: (tasks: Task[]) => Task[]) {
+    setTasksByProject((current) => ({
+      ...current,
+      [projectId]: update(current[projectId] ?? []),
+    }));
+  }
+
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
+    <div className="mx-auto w-full max-w-6xl space-y-5">
       <Button asChild variant="ghost" size="sm">
         <Link href={ROUTES.WORKSPACES}>
           <ArrowLeft aria-hidden="true" className="size-4" />
@@ -334,46 +363,75 @@ function WorkspaceDetailsContent({ id }: { id: string }) {
             ) : projects.length === 0 ? (
               <p className="text-sm text-muted-foreground">{copy.noProjects}</p>
             ) : (
-              <ul className="divide-y divide-border">
-                {projects.map((project) => (
-                  <li
-                    key={project.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <div className="flex min-w-0 gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground">
-                        <Folder aria-hidden="true" className="size-5" />
-                      </span>
-                      <div className="min-w-0 space-y-0.5">
-                        <h3 className="wrap-break-word font-medium">{project.name}</h3>
-                        {project.description && (
-                          <p className="wrap-break-word whitespace-pre-line text-sm text-muted-foreground">
-                            {project.description}
-                          </p>
-                        )}
-                        {project.createdAt && (
-                          <time
-                            dateTime={project.createdAt}
-                            className="block text-sm text-muted-foreground"
+              <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+                <ul className="divide-y divide-border self-start rounded-lg border border-border">
+                  {projects.map((project) => {
+                    const selected = project.id === selectedProjectId;
+
+                    return (
+                      <li key={project.id} className="flex items-center gap-1 p-1.5">
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => handleSelectProject(project.id)}
+                          className={cn(
+                            'flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-md p-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                            selected && 'bg-accent',
+                          )}
+                        >
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground">
+                            <Folder aria-hidden="true" className="size-4" />
+                          </span>
+                          <span className="min-w-0 flex-1 space-y-0.5">
+                            <span className="block wrap-break-word font-medium">
+                              {project.name}
+                            </span>
+                            {project.description && (
+                              <span className="block wrap-break-word whitespace-pre-line text-sm text-muted-foreground">
+                                {project.description}
+                              </span>
+                            )}
+                            {project.createdAt && (
+                              <time
+                                dateTime={project.createdAt}
+                                className="block text-sm text-muted-foreground"
+                              >
+                                {copy.createdAt(dateFormat.format(new Date(project.createdAt)))}
+                              </time>
+                            )}
+                          </span>
+                        </button>
+                        {manage && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="shrink-0 text-destructive hover:text-destructive"
+                            onClick={() => setAction({ kind: 'removeProject', project })}
                           >
-                            {copy.createdAt(dateFormat.format(new Date(project.createdAt)))}
-                          </time>
+                            {copy.actions.removeProject}
+                          </Button>
                         )}
-                      </div>
-                    </div>
-                    {manage && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => setAction({ kind: 'removeProject', project })}
-                      >
-                        {copy.actions.removeProject}
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="min-w-0">
+                  {selectedProject ? (
+                    <ProjectBoard
+                      key={selectedProject.id}
+                      project={selectedProject}
+                      tasks={tasksByProject[selectedProject.id] ?? []}
+                      onUpdateTasks={(update) => updateProjectTasks(selectedProject.id, update)}
+                    />
+                  ) : (
+                    <EmptyState
+                      icon={SquareKanban}
+                      title={t.desk.board.selectProject}
+                      description={t.desk.board.selectProjectHint}
+                    />
+                  )}
+                </div>
+              </div>
             )}
           </section>
         </>

@@ -1,5 +1,6 @@
 import { APP_NAME } from '@/shared/config';
 
+import { ruDesk } from './desk';
 import { ruWorkspaces } from './workspaces';
 
 export const ru = {
@@ -127,6 +128,7 @@ export const ru = {
     tagline: 'Задачи и обсуждения в одном месте.',
   },
   workspaces: ruWorkspaces,
+  desk: ruDesk,
   auth: {
     login: {
       title: 'Вход',

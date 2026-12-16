@@ -1,6 +1,7 @@
 import {
   getAuthProfileQueryKey,
   type WorkspaceInvitationDto,
+  type WorkspaceProjectDto,
   type WorkspaceMemberDto,
   type WorkspaceSummaryDto,
 } from '@packages/api';
@@ -277,5 +278,31 @@ describe('workspaces', () => {
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith(ROUTES.WORKSPACE(workspace.id)),
     );
+  });
+
+  it('opens the task board after selecting a project', async () => {
+    const user = userEvent.setup();
+    const project = {
+      id: 'project-web',
+      workspaceId: workspace.id,
+      name: 'Web',
+      description: 'Публичный сайт',
+      createdAt: null,
+    } satisfies WorkspaceProjectDto;
+    installWorkspaceTransport(({ url }) => {
+      if (url === path) return { data: workspace };
+      if (url === path + '/members') return { data: members };
+      if (url === path + '/projects') return { data: [project] };
+      if (url === path + '/invitations') return { data: [] };
+      return { status: 404 };
+    });
+
+    renderWorkspace(<WorkspaceDetails id={workspace.id} />);
+    expect(screen.queryByRole('heading', { name: 'Доска задач' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /Web/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Доска задач' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Нужно сделать' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeInTheDocument();
   });
 });

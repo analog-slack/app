@@ -1,0 +1,88 @@
+import type { WorkspaceProjectDto } from '@packages/api';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { expect, it, vi } from 'vitest';
+
+import { createMockTasks, TASK_STATUSES, type Task } from '@/entities/task';
+import { dictionaries, I18nProvider } from '@/shared/i18n';
+
+import { ProjectBoard } from './project-board';
+
+const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+
+const copy = dictionaries.ru.desk;
+const project: WorkspaceProjectDto = {
+  id: 'project-web',
+  workspaceId: 'workspace-design',
+  name: 'Web',
+  description: null,
+  createdAt: null,
+};
+
+function BoardHarness() {
+  const [tasks, setTasks] = useState<Task[]>(() => createMockTasks(copy));
+  return (
+    <ProjectBoard project={project} tasks={tasks} onUpdateTasks={(update) => setTasks(update)} />
+  );
+}
+
+function renderBoard() {
+  return render(
+    <I18nProvider initialLocale="ru">
+      <BoardHarness />
+    </I18nProvider>,
+  );
+}
+
+it('creates and edits tasks on the kanban board', async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  for (const status of TASK_STATUSES) {
+    expect(screen.getByRole('region', { name: copy.columns[status] })).toBeInTheDocument();
+  }
+
+  await user.click(screen.getByRole('button', { name: copy.actions.createTask }));
+  let dialog = await screen.findByRole('dialog', { name: copy.form.createTitle });
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
+  expect(await within(dialog).findByText(copy.validation.titleRequired)).toBeVisible();
+
+  await user.type(within(dialog).getByRole('textbox', { name: copy.fields.title }), 'Новая задача');
+  await user.type(
+    within(dialog).getByRole('textbox', { name: copy.fields.description }),
+    'Описание новой задачи',
+  );
+  await user.selectOptions(
+    within(dialog).getByRole('combobox', { name: copy.fields.status }),
+    'inProgress',
+  );
+  await user.selectOptions(
+    within(dialog).getByRole('combobox', { name: copy.fields.priority }),
+    'high',
+  );
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  const inProgress = screen.getByRole('region', { name: copy.columns.inProgress });
+  const createdTask = within(inProgress).getByRole('button', { name: /Новая задача/ });
+  expect(within(createdTask).getByText(copy.priorities.high)).toBeVisible();
+
+  await user.click(createdTask);
+  dialog = await screen.findByRole('dialog', { name: copy.form.editTitle });
+  const title = within(dialog).getByRole('textbox', { name: copy.fields.title });
+  expect(title).toHaveValue('Новая задача');
+  await user.clear(title);
+  await user.type(title, 'Готовая задача');
+  await user.selectOptions(
+    within(dialog).getByRole('combobox', { name: copy.fields.status }),
+    'done',
+  );
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  const done = screen.getByRole('region', { name: copy.columns.done });
+  expect(within(done).getByText('Готовая задача')).toBeVisible();
+  expect(within(inProgress).queryByText('Готовая задача')).not.toBeInTheDocument();
+});

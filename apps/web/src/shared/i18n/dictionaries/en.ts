@@ -2,6 +2,7 @@ import { APP_NAME } from '@/shared/config';
 
 import type { Dictionary } from './ru';
 
+import { enDesk } from './desk';
 import { enWorkspaces } from './workspaces';
 
 export const en: Dictionary = {
@@ -129,6 +130,7 @@ export const en: Dictionary = {
     tagline: 'Tasks and conversations in one place.',
   },
   workspaces: enWorkspaces,
+  desk: enDesk,
   auth: {
     login: {
       title: 'Log in',

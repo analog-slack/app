@@ -1,0 +1,59 @@
+import type { Meta, StoryObj } from '@storybook/nextjs-vite';
+import { within } from 'storybook/test';
+
+import type { Task } from '@/entities/task';
+import { I18nProvider } from '@/shared/i18n';
+
+import { TaskDialog } from './task-dialog';
+
+const task: Task = {
+  id: 'task-1',
+  title: 'Сверстать карточку задачи',
+  description: 'Показать название, описание и приоритет в компактном виде.',
+  status: 'inProgress',
+  priority: 'high',
+};
+
+const meta = {
+  component: TaskDialog,
+  parameters: { nextjs: { appDirectory: true } },
+  decorators: [
+    (Story) => (
+      <I18nProvider initialLocale="ru">
+        <Story />
+      </I18nProvider>
+    ),
+  ],
+  args: {
+    open: true,
+    onOpenChange: () => {},
+    onSubmit: async () => {},
+  },
+} satisfies Meta<typeof TaskDialog>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+
+export const Editing: Story = { args: { task } };
+
+const submit: Story['play'] = async ({ canvasElement, userEvent }) => {
+  const body = within(canvasElement.ownerDocument.body);
+  await userEvent.type(body.getByRole('textbox', { name: 'Название' }), 'Новая задача');
+  await userEvent.click(body.getByRole('button', { name: 'Сохранить' }));
+};
+
+export const Loading: Story = {
+  args: { onSubmit: () => new Promise<void>(() => {}) },
+  play: submit,
+};
+
+export const WithError: Story = {
+  args: {
+    onSubmit: async () => {
+      throw new Error('Unavailable');
+    },
+  },
+  play: submit,
+};
