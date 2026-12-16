@@ -7,6 +7,11 @@ export const ruDesk = {
     projectNotFoundHint: 'Возможно, проект был удалён или у вас нет к нему доступа.',
     backToWorkspace: 'К пространству',
   },
+  view: {
+    label: 'Вид доски',
+    compact: 'Компактный',
+    full: 'Полный',
+  },
   columns: {
     todo: 'Нужно сделать',
     inProgress: 'В работе',
@@ -79,6 +84,11 @@ export const enDesk: typeof ruDesk = {
     projectNotFound: 'Project not found',
     projectNotFoundHint: 'The project may have been deleted or you no longer have access to it.',
     backToWorkspace: 'Back to workspace',
+  },
+  view: {
+    label: 'Board view',
+    compact: 'Compact',
+    full: 'Full',
   },
   columns: {
     todo: 'To do',

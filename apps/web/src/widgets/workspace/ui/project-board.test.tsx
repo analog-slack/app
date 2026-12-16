@@ -109,3 +109,39 @@ it('creates and edits tasks on the kanban board', { timeout: 30_000 }, async () 
   expect(within(movedTask).getByText(assignees[1].username)).toBeVisible();
   expect(within(inProgress).queryByText('Готовая задача')).not.toBeInTheDocument();
 });
+it('switches the board between full and compact card views', { timeout: 20_000 }, async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  const viewSwitch = screen.getByRole('group', { name: copy.view.label });
+  const compactButton = within(viewSwitch).getByRole('button', { name: copy.view.compact });
+  const fullButton = within(viewSwitch).getByRole('button', { name: copy.view.full });
+  expect(fullButton).toHaveAttribute('aria-pressed', 'true');
+  expect(compactButton).toHaveAttribute('aria-pressed', 'false');
+
+  const inProgress = screen.getByRole('region', { name: copy.columns.inProgress });
+  const fullCard = within(inProgress).getByRole('button', {
+    name: new RegExp(`^${copy.mock.cardLayout.title}`),
+  });
+  expect(within(fullCard).getByText(copy.mock.cardLayout.description)).toBeVisible();
+  expect(within(fullCard).getByText(copy.priorities.high)).toBeVisible();
+
+  await user.click(compactButton);
+  expect(compactButton).toHaveAttribute('aria-pressed', 'true');
+  expect(fullButton).toHaveAttribute('aria-pressed', 'false');
+  expect(within(inProgress).queryByText(copy.mock.cardLayout.description)).not.toBeInTheDocument();
+
+  const compactCard = within(inProgress).getByRole('button', {
+    name: new RegExp(`^${copy.mock.cardLayout.title}`),
+  });
+  expect(within(compactCard).getByText(copy.mock.cardLayout.title)).toBeVisible();
+  expect(within(compactCard).getByText(copy.columns.inProgress)).toBeVisible();
+  expect(
+    within(inProgress).getByRole('button', {
+      name: `${copy.actions.dragTask}: ${copy.mock.cardLayout.title}`,
+    }),
+  ).toBeInTheDocument();
+
+  await user.click(fullButton);
+  expect(within(inProgress).getByText(copy.mock.cardLayout.description)).toBeVisible();
+});

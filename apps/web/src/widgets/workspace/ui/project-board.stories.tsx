@@ -1,5 +1,6 @@
 import type { WorkspaceProjectDto } from '@packages/api';
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
+import { within } from 'storybook/test';
 import { useState } from 'react';
 
 import { createMockTasks, type Task, type TaskAssignee } from '@/entities/task';
@@ -57,4 +58,17 @@ export const Default: Story = {
 
 export const Empty: Story = {
   render: (args) => <StatefulBoard {...args} />,
+};
+
+export const Compact: Story = {
+  args: {
+    tasks: createMockTasks(
+      dictionaries.ru.desk,
+      assignees.map((assignee) => assignee.id),
+    ),
+  },
+  render: (args) => <StatefulBoard {...args} />,
+  play: async ({ canvasElement, userEvent }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Компактный' }));
+  },
 };
