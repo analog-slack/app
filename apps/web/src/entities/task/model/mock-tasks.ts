@@ -2,7 +2,9 @@ import type { Dictionary } from '@/shared/i18n';
 
 import type { Task } from './types';
 
-export function createMockTasks(t: Dictionary['desk']): Task[] {
+export function createMockTasks(t: Dictionary['desk'], memberIds: readonly string[] = []): Task[] {
+  const [first, second] = memberIds;
+
   return [
     {
       id: 'mock-requirements',
@@ -10,6 +12,7 @@ export function createMockTasks(t: Dictionary['desk']): Task[] {
       description: t.mock.requirements.description,
       status: 'todo',
       priority: 'high',
+      assigneeId: first ?? null,
     },
     {
       id: 'mock-notifications',
@@ -17,6 +20,7 @@ export function createMockTasks(t: Dictionary['desk']): Task[] {
       description: t.mock.notifications.description,
       status: 'todo',
       priority: 'medium',
+      assigneeId: second ?? first ?? null,
     },
     {
       id: 'mock-card-layout',
@@ -24,6 +28,7 @@ export function createMockTasks(t: Dictionary['desk']): Task[] {
       description: t.mock.cardLayout.description,
       status: 'inProgress',
       priority: 'high',
+      assigneeId: first ?? null,
     },
     {
       id: 'mock-task-form',
@@ -31,6 +36,7 @@ export function createMockTasks(t: Dictionary['desk']): Task[] {
       description: t.mock.taskForm.description,
       status: 'review',
       priority: 'medium',
+      assigneeId: second ?? first ?? null,
     },
     {
       id: 'mock-auth',
@@ -38,6 +44,7 @@ export function createMockTasks(t: Dictionary['desk']): Task[] {
       description: t.mock.auth.description,
       status: 'done',
       priority: 'low',
+      assigneeId: null,
     },
   ];
 }

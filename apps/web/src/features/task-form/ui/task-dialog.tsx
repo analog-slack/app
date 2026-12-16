@@ -6,7 +6,13 @@ import { X } from 'lucide-react';
 import { type SubmitEvent, useMemo } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
-import { TASK_PRIORITIES, TASK_STATUSES, type Task, type TaskStatus } from '@/entities/task';
+import {
+  TASK_PRIORITIES,
+  TASK_STATUSES,
+  type Task,
+  type TaskAssignee,
+  type TaskStatus,
+} from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
 import { Button, IconButton, Select, Textarea, TextField } from '@/shared/ui';
 
@@ -15,6 +21,7 @@ import { createTaskSchema, type TaskFormValues } from '../model/schema';
 export interface TaskDialogProps {
   open: boolean;
   task?: Task;
+  assignees: TaskAssignee[];
   defaultStatus?: TaskStatus;
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
@@ -23,6 +30,7 @@ export interface TaskDialogProps {
 export function TaskDialog({
   open,
   task,
+  assignees,
   defaultStatus = 'todo',
   onOpenChange,
   onSubmit,
@@ -43,6 +51,7 @@ export function TaskDialog({
       description: task?.description ?? '',
       status: task?.status ?? defaultStatus,
       priority: task?.priority ?? 'medium',
+      assigneeId: task?.assigneeId ?? null,
     },
   });
 
@@ -139,6 +148,25 @@ export function TaskDialog({
                 )}
               />
             </div>
+            <Controller
+              control={control}
+              name="assigneeId"
+              render={({ field }) => (
+                <Select
+                  label={copy.fields.assignee}
+                  value={field.value ?? ''}
+                  onBlur={field.onBlur}
+                  onChange={(value) => field.onChange(value === '' ? null : value)}
+                >
+                  <option value="">{copy.unassigned}</option>
+                  {assignees.map((assignee) => (
+                    <option key={assignee.id} value={assignee.id}>
+                      {assignee.username}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            />
 
             {errors.root?.message && (
               <p role="alert" className="text-sm text-destructive">

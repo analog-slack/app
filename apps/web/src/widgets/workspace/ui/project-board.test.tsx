@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 
-import { createMockTasks, TASK_STATUSES, type Task } from '@/entities/task';
+import { createMockTasks, TASK_STATUSES, type Task, type TaskAssignee } from '@/entities/task';
 import { dictionaries, I18nProvider } from '@/shared/i18n';
 
 import { ProjectBoard } from './project-board';
@@ -20,11 +20,25 @@ const project: WorkspaceProjectDto = {
   description: null,
   createdAt: null,
 };
+const assignees: TaskAssignee[] = [
+  { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },
+  { id: 'member-sam', username: 'Sam Lee', avatarUrl: null },
+];
 
 function BoardHarness() {
-  const [tasks, setTasks] = useState<Task[]>(() => createMockTasks(copy));
+  const [tasks, setTasks] = useState<Task[]>(() =>
+    createMockTasks(
+      copy,
+      assignees.map((assignee) => assignee.id),
+    ),
+  );
   return (
-    <ProjectBoard project={project} tasks={tasks} onUpdateTasks={(update) => setTasks(update)} />
+    <ProjectBoard
+      project={project}
+      tasks={tasks}
+      assignees={assignees}
+      onUpdateTasks={(update) => setTasks(update)}
+    />
   );
 }
 
@@ -36,7 +50,7 @@ function renderBoard() {
   );
 }
 
-it('creates and edits tasks on the kanban board', { timeout: 20_000 }, async () => {
+it('creates and edits tasks on the kanban board', { timeout: 30_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -62,12 +76,16 @@ it('creates and edits tasks on the kanban board', { timeout: 20_000 }, async () 
     within(dialog).getByRole('combobox', { name: copy.fields.priority }),
     'high',
   );
+  const assigneeSelect = within(dialog).getByRole('combobox', { name: copy.fields.assignee });
+  expect(assigneeSelect).toHaveValue('');
+  await user.selectOptions(assigneeSelect, assignees[0].id);
   await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
   const inProgress = screen.getByRole('region', { name: copy.columns.inProgress });
-  const createdTask = within(inProgress).getByRole('button', { name: /Новая задача/ });
+  const createdTask = within(inProgress).getByRole('button', { name: /^Новая задача/ });
   expect(within(createdTask).getByText(copy.priorities.high)).toBeVisible();
+  expect(within(createdTask).getByText(assignees[0].username)).toBeVisible();
 
   await user.click(createdTask);
   dialog = await screen.findByRole('dialog', { name: copy.form.editTitle });
@@ -79,10 +97,15 @@ it('creates and edits tasks on the kanban board', { timeout: 20_000 }, async () 
     within(dialog).getByRole('combobox', { name: copy.fields.status }),
     'done',
   );
+  await user.selectOptions(
+    within(dialog).getByRole('combobox', { name: copy.fields.assignee }),
+    assignees[1].id,
+  );
   await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
   const done = screen.getByRole('region', { name: copy.columns.done });
-  expect(within(done).getByText('Готовая задача')).toBeVisible();
+  const movedTask = within(done).getByRole('button', { name: /^Готовая задача/ });
+  expect(within(movedTask).getByText(assignees[1].username)).toBeVisible();
   expect(within(inProgress).queryByText('Готовая задача')).not.toBeInTheDocument();
 });

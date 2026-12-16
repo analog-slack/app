@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { within } from 'storybook/test';
 
-import type { Task } from '@/entities/task';
+import type { Task, TaskAssignee } from '@/entities/task';
 import { I18nProvider } from '@/shared/i18n';
 
 import { TaskDialog } from './task-dialog';
@@ -12,7 +12,12 @@ const task: Task = {
   description: 'Показать название, описание и приоритет в компактном виде.',
   status: 'inProgress',
   priority: 'high',
+  assigneeId: 'member-ada',
 };
+const assignees: TaskAssignee[] = [
+  { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },
+  { id: 'member-sam', username: 'Sam Lee', avatarUrl: null },
+];
 
 const meta = {
   component: TaskDialog,
@@ -26,6 +31,7 @@ const meta = {
   ],
   args: {
     open: true,
+    assignees,
     onOpenChange: () => {},
     onSubmit: async () => {},
   },

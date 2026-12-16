@@ -1,11 +1,11 @@
 'use client';
 
-import { useWorkspacesListProjects } from '@packages/api';
+import { useWorkspacesListMembers, useWorkspacesListProjects } from '@packages/api';
 import { SquareKanban } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { createMockTasks, type Task } from '@/entities/task';
+import { createMockTasks, type Task, type TaskAssignee } from '@/entities/task';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
 import { Button, EmptyState } from '@/shared/ui';
@@ -21,14 +21,19 @@ export interface ProjectTasksProps {
 export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
   const { t } = useI18n();
   const projectsQuery = useWorkspacesListProjects(workspaceId, { query: { retry: false } });
+  const membersQuery = useWorkspacesListMembers(workspaceId, { query: { retry: false } });
   const [tasksByProject, setTasksByProject] = useState<Record<string, Task[]>>({});
   const projects = projectsQuery.data;
+  const members = membersQuery.data;
 
-  if (!projects || projectsQuery.isError) {
+  if (!projects || !members || projectsQuery.isError || membersQuery.isError) {
     return (
       <WorkspaceQueryState
-        error={projectsQuery.isError}
-        onRetry={() => void projectsQuery.refetch()}
+        error={projectsQuery.isError || membersQuery.isError}
+        onRetry={() => {
+          void projectsQuery.refetch();
+          void membersQuery.refetch();
+        }}
       />
     );
   }
@@ -49,15 +54,23 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
     );
   }
 
+  const assignees: TaskAssignee[] = members.map((member) => ({
+    id: member.userId,
+    username: member.username,
+    avatarUrl: member.avatarUrl,
+  }));
+  const memberIds = assignees.map((assignee) => assignee.id);
+
   return (
     <ProjectBoard
       key={project.id}
       project={project}
-      tasks={tasksByProject[project.id] ?? createMockTasks(t.desk)}
+      tasks={tasksByProject[project.id] ?? createMockTasks(t.desk, memberIds)}
+      assignees={assignees}
       onUpdateTasks={(update) =>
         setTasksByProject((current) => ({
           ...current,
-          [project.id]: update(current[project.id] ?? createMockTasks(t.desk)),
+          [project.id]: update(current[project.id] ?? createMockTasks(t.desk, memberIds)),
         }))
       }
     />

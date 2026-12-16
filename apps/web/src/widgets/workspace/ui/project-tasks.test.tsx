@@ -1,4 +1,4 @@
-import type { WorkspaceProjectDto } from '@packages/api';
+import type { WorkspaceMemberDto, WorkspaceProjectDto } from '@packages/api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
@@ -18,6 +18,22 @@ const project: WorkspaceProjectDto = {
   description: null,
   createdAt: null,
 };
+const members: WorkspaceMemberDto[] = [
+  {
+    userId: 'member-ada',
+    username: 'Ada Lovelace',
+    role: 'owner',
+    avatarUrl: null,
+    joinedAt: null,
+  },
+  {
+    userId: 'member-sam',
+    username: 'Sam Lee',
+    role: 'member',
+    avatarUrl: null,
+    joinedAt: null,
+  },
+];
 
 function renderTasks() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -31,21 +47,26 @@ function renderTasks() {
 }
 
 it('shows the board of the selected project', { timeout: 20_000 }, async () => {
-  installWorkspaceTransport(({ url }) =>
-    url === `/workspaces/${project.workspaceId}/projects` ? { data: [project] } : { status: 404 },
-  );
+  installWorkspaceTransport(({ url }) => {
+    if (url === `/workspaces/${project.workspaceId}/projects`) return { data: [project] };
+    if (url === `/workspaces/${project.workspaceId}/members`) return { data: members };
+    return { status: 404 };
+  });
 
   renderTasks();
 
   expect(await screen.findByRole('heading', { name: 'Доска задач' })).toBeInTheDocument();
   expect(screen.getByText(project.name)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeVisible();
+  expect((await screen.findAllByText(members[0].username)).length).toBeGreaterThan(0);
 });
 
 it('explains when a project is not available', { timeout: 20_000 }, async () => {
-  installWorkspaceTransport(({ url }) =>
-    url === `/workspaces/${project.workspaceId}/projects` ? { data: [] } : { status: 404 },
-  );
+  installWorkspaceTransport(({ url }) => {
+    if (url === `/workspaces/${project.workspaceId}/projects`) return { data: [] };
+    if (url === `/workspaces/${project.workspaceId}/members`) return { data: members };
+    return { status: 404 };
+  });
 
   renderTasks();
 

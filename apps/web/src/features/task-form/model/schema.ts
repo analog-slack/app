@@ -9,6 +9,7 @@ export function createTaskSchema(errors: Dictionary['desk']['validation']) {
     description: z.string().trim().max(2000, errors.descriptionMax),
     status: z.enum(TASK_STATUSES),
     priority: z.enum(TASK_PRIORITIES),
+    assigneeId: z.string().nullable(),
   });
 }
 
