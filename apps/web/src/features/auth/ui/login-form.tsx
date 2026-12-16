@@ -2,15 +2,13 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuthLogin } from '@packages/api';
-import { LoaderCircle } from 'lucide-react';
 import { type SubmitEvent, useMemo } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 
-import { Button } from '@/components/ui/button';
 import { getApiErrorStatus } from '@/shared/api';
 import { ROUTES, withReturnTo } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
-import { TextField } from '@/shared/ui';
+import { Button, PasswordField, TextField } from '@/shared/ui';
 
 import { createLoginSchema, type LoginValues } from '../model/schemas';
 import { useAuthSession } from '../model/use-auth-session';
@@ -24,7 +22,7 @@ export function LoginForm({ returnTo }: { returnTo?: string }) {
   const { setSession } = useAuthSession();
 
   const {
-    register,
+    control,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
@@ -57,27 +55,38 @@ export function LoginForm({ returnTo }: { returnTo?: string }) {
         onSubmit={(event: SubmitEvent<HTMLFormElement>) => void handleSubmit(onSubmit)(event)}
         className="space-y-4"
       >
-        <TextField
-          label={a.fields.email}
-          type="email"
-          autoComplete="email"
-          error={errors.email?.message}
-          {...register('email')}
+        <Controller
+          control={control}
+          name="email"
+          render={({ field }) => (
+            <TextField
+              label={a.fields.email}
+              type="email"
+              autoComplete="email"
+              error={errors.email?.message}
+              {...field}
+            />
+          )}
         />
-        <TextField
-          label={a.fields.password}
-          type="password"
-          autoComplete="current-password"
-          error={errors.password?.message}
-          {...register('password')}
+        <Controller
+          control={control}
+          name="password"
+          render={({ field }) => (
+            <PasswordField
+              label={a.fields.password}
+              toggleLabel={a.fields.showPassword}
+              autoComplete="current-password"
+              error={errors.password?.message}
+              {...field}
+            />
+          )}
         />
         {errors.root?.message && (
           <p role="alert" className="text-sm text-destructive">
             {errors.root.message}
           </p>
         )}
-        <Button type="submit" size="lg" className="h-11 w-full" disabled={isSubmitting}>
-          {isSubmitting && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
+        <Button type="submit" size="lg" className="h-11 w-full" loading={isSubmitting}>
           {a.login.submit}
         </Button>
       </form>

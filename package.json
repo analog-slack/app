@@ -7,6 +7,8 @@
   },
   "scripts": {
     "build:shared": "pnpm --filter @app/shared build",
+    "storybook": "pnpm build:shared && pnpm --filter web storybook",
+    "build-storybook": "pnpm build:shared && pnpm --filter web build-storybook",
     "dev": "pnpm build:shared && pnpm --parallel -r dev",
     "build": "pnpm -r build",
     "lint": "pnpm build:shared && pnpm -r lint",

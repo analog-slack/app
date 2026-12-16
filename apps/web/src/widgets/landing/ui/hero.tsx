@@ -3,10 +3,9 @@
 import { motion } from 'motion/react';
 import Link from 'next/link';
 
-import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
-import { EASE_OUT } from '@/shared/ui';
+import { Button, EASE_OUT } from '@/shared/ui';
 
 import { ProductMockup } from './product-mockup';
 

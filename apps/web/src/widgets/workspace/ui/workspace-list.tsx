@@ -6,7 +6,6 @@ import { ArrowUpRight, Boxes, Plus, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { canManageWorkspace } from '@/entities/workspace';
 import { useSessionProfile } from '@/features/auth';
 import {
@@ -16,7 +15,7 @@ import {
 } from '@/features/workspace-management';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
-import { TextField } from '@/shared/ui';
+import { Button, SearchField, Select } from '@/shared/ui';
 
 import { refreshWorkspaceQueries } from '../model/queries';
 import { WorkspaceQueryState } from './workspace-query-state';
@@ -59,20 +58,17 @@ function WorkspaceListContent() {
     await refreshWorkspaceQueries(client, saved);
   }
 
-  const selectClass =
-    'block h-11 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30';
-
   return (
     <section aria-labelledby="workspaces-title" className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2
+        <h1
           id="workspaces-title"
           ref={titleRef}
           tabIndex={-1}
           className="font-display text-2xl font-semibold tracking-tight"
         >
           {copy.title}
-        </h2>
+        </h1>
         {query.data && query.data.length > 0 && (
           <Button onClick={() => setAction({ kind: 'createWorkspace' })}>
             <Plus aria-hidden="true" className="size-4" />
@@ -91,35 +87,21 @@ function WorkspaceListContent() {
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <TextField
+            <SearchField
               label={copy.search}
-              type="search"
+
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={setSearch}
             />
-            <label className="space-y-1.5 text-sm font-medium">
-              <span>{copy.accessFilter}</span>
-              <select
-                className={selectClass}
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-              >
-                <option value="all">{copy.filters.all}</option>
-                <option value="owned">{copy.filters.owned}</option>
-                <option value="joined">{copy.filters.joined}</option>
-              </select>
-            </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              <span>{copy.sort}</span>
-              <select
-                className={selectClass}
-                value={sort}
-                onChange={(event) => setSort(event.target.value)}
-              >
-                <option value="newest">{copy.sorts.newest}</option>
-                <option value="oldest">{copy.sorts.oldest}</option>
-              </select>
-            </label>
+            <Select label={copy.accessFilter} value={filter} onChange={setFilter}>
+              <option value="all">{copy.filters.all}</option>
+              <option value="owned">{copy.filters.owned}</option>
+              <option value="joined">{copy.filters.joined}</option>
+            </Select>
+            <Select label={copy.sort} value={sort} onChange={setSort}>
+              <option value="newest">{copy.sorts.newest}</option>
+              <option value="oldest">{copy.sorts.oldest}</option>
+            </Select>
           </div>
           {workspaces?.length === 0 ? (
             <p

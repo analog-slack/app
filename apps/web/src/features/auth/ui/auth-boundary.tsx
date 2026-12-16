@@ -3,10 +3,10 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { getApiErrorStatus } from '@/shared/api';
 import { getSafeReturnTo, ROUTES, withReturnTo } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
+import { Button } from '@/shared/ui';
 
 import { useSessionProfile } from '../model/use-auth-session';
 

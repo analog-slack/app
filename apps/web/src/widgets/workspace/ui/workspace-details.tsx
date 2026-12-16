@@ -15,7 +15,6 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 
-import { Button } from '@/components/ui/button';
 import { canRemoveMember, canManageWorkspace } from '@/entities/workspace';
 import { useSessionProfile } from '@/features/auth';
 import {
@@ -26,6 +25,7 @@ import {
 import { getApiErrorStatus } from '@/shared/api';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
+import { Button } from '@/shared/ui';
 
 import { refreshWorkspaceQueries } from '../model/queries';
 import { WorkspaceQueryState } from './workspace-query-state';
@@ -68,7 +68,7 @@ function WorkspaceDetailsContent({ id }: { id: string }) {
         items?.filter((item) => item.id !== id),
       );
       await refreshWorkspaceQueries(client, saved);
-      router.replace(ROUTES.PROFILE);
+      router.replace(ROUTES.WORKSPACES);
       return;
     }
     if (saved.kind === 'removeMember' || saved.kind === 'transferOwnership')
@@ -81,7 +81,7 @@ function WorkspaceDetailsContent({ id }: { id: string }) {
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5">
       <Button asChild variant="ghost" size="sm">
-        <Link href={ROUTES.PROFILE}>
+        <Link href={ROUTES.WORKSPACES}>
           <ArrowLeft aria-hidden="true" className="size-4" />
           {copy.back}
         </Link>

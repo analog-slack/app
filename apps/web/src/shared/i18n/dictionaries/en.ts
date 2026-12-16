@@ -22,6 +22,14 @@ export const en: Dictionary = {
     switchLocale: 'Переключить на русский',
     otherLocale: 'RU',
   },
+  shell: {
+    account: 'Profile menu',
+    navigation: 'Project navigation',
+    workspaceInfo: 'Workspace information',
+    allWorkspaces: 'All workspaces',
+    chats: { general: 'general', announcements: 'announcements', team: 'team' },
+    chatPlaceholder: 'Chat messages will appear here',
+  },
   hero: {
     title: 'Discuss the task right where it lives',
     subtitle:
@@ -139,6 +147,7 @@ export const en: Dictionary = {
     fields: {
       name: 'Username',
       email: 'Email',
+      showPassword: 'Show password',
       password: 'Password',
       confirm: 'Repeat password',
     },
