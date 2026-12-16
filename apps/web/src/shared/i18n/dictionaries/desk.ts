@@ -12,6 +12,22 @@ export const ruDesk = {
     compact: 'Компактный',
     full: 'Полный',
   },
+  tags: {
+    design: 'Дизайн',
+    frontend: 'Фронтенд',
+    backend: 'Бэкенд',
+    research: 'Исследование',
+  },
+  filters: {
+    label: 'Фильтры задач',
+    search: 'Поиск по заголовку',
+    searchPlaceholder: 'Например, «дизайн»',
+    assignees: 'Исполнители',
+    tags: 'Теги',
+    reset: 'Сбросить фильтры',
+    noResults: 'Задачи не найдены',
+    noResultsHint: 'Измените запрос или сбросьте фильтры.',
+  },
   columns: {
     todo: 'Нужно сделать',
     inProgress: 'В работе',
@@ -30,6 +46,7 @@ export const ruDesk = {
     status: 'Статус',
     priority: 'Приоритет',
     assignee: 'Исполнитель',
+    tags: 'Теги',
   },
   actions: {
     createTask: 'Создать задачу',
@@ -90,6 +107,22 @@ export const enDesk: typeof ruDesk = {
     compact: 'Compact',
     full: 'Full',
   },
+  tags: {
+    design: 'Design',
+    frontend: 'Frontend',
+    backend: 'Backend',
+    research: 'Research',
+  },
+  filters: {
+    label: 'Task filters',
+    search: 'Search by title',
+    searchPlaceholder: 'For example, "design"',
+    assignees: 'Assignees',
+    tags: 'Tags',
+    reset: 'Reset filters',
+    noResults: 'No tasks found',
+    noResultsHint: 'Change your query or reset the filters.',
+  },
   columns: {
     todo: 'To do',
     inProgress: 'In progress',
@@ -108,6 +141,7 @@ export const enDesk: typeof ruDesk = {
     status: 'Status',
     priority: 'Priority',
     assignee: 'Assignee',
+    tags: 'Tags',
   },
   actions: {
     createTask: 'Create task',

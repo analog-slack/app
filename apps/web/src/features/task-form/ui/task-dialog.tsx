@@ -9,12 +9,13 @@ import { Controller, useForm } from 'react-hook-form';
 import {
   TASK_PRIORITIES,
   TASK_STATUSES,
+  TASK_TAGS,
   type Task,
   type TaskAssignee,
   type TaskStatus,
 } from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
-import { Button, IconButton, Select, Textarea, TextField } from '@/shared/ui';
+import { Button, Checkbox, IconButton, Select, Textarea, TextField } from '@/shared/ui';
 
 import { createTaskSchema, type TaskFormValues } from '../model/schema';
 
@@ -52,6 +53,7 @@ export function TaskDialog({
       status: task?.status ?? defaultStatus,
       priority: task?.priority ?? 'medium',
       assigneeId: task?.assigneeId ?? null,
+      tagIds: task?.tagIds ?? [],
     },
   });
 
@@ -165,6 +167,31 @@ export function TaskDialog({
                     </option>
                   ))}
                 </Select>
+              )}
+            />
+            <Controller
+              control={control}
+              name="tagIds"
+              render={({ field }) => (
+                <fieldset className="grid gap-1.5">
+                  <legend className="text-sm font-medium">{copy.fields.tags}</legend>
+                  <div className="flex flex-wrap gap-x-4 gap-y-2">
+                    {TASK_TAGS.map((tag) => (
+                      <Checkbox
+                        key={tag}
+                        label={copy.tags[tag]}
+                        checked={field.value.includes(tag)}
+                        onChange={(checked) =>
+                          field.onChange(
+                            checked
+                              ? [...field.value, tag]
+                              : field.value.filter((item) => item !== tag),
+                          )
+                        }
+                      />
+                    ))}
+                  </div>
+                </fieldset>
               )}
             />
 

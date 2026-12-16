@@ -13,6 +13,7 @@ const task: Task = {
   status: 'inProgress',
   priority: 'high',
   assigneeId: 'member-ada',
+  tagIds: ['frontend', 'design'],
 };
 const assignees: TaskAssignee[] = [
   { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },

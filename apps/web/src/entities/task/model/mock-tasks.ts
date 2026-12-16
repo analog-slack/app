@@ -13,6 +13,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       status: 'todo',
       priority: 'high',
       assigneeId: first ?? null,
+      tagIds: ['research'],
     },
     {
       id: 'mock-notifications',
@@ -21,6 +22,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       status: 'todo',
       priority: 'medium',
       assigneeId: second ?? first ?? null,
+      tagIds: ['backend'],
     },
     {
       id: 'mock-card-layout',
@@ -29,6 +31,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       status: 'inProgress',
       priority: 'high',
       assigneeId: first ?? null,
+      tagIds: ['frontend', 'design'],
     },
     {
       id: 'mock-task-form',
@@ -37,6 +40,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       status: 'review',
       priority: 'medium',
       assigneeId: second ?? first ?? null,
+      tagIds: ['frontend'],
     },
     {
       id: 'mock-auth',
@@ -45,6 +49,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       status: 'done',
       priority: 'low',
       assigneeId: null,
+      tagIds: ['backend'],
     },
   ];
 }

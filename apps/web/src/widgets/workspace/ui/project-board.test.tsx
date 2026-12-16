@@ -79,6 +79,8 @@ it('creates and edits tasks on the kanban board', { timeout: 30_000 }, async () 
   const assigneeSelect = within(dialog).getByRole('combobox', { name: copy.fields.assignee });
   expect(assigneeSelect).toHaveValue('');
   await user.selectOptions(assigneeSelect, assignees[0].id);
+  await user.click(within(dialog).getByRole('checkbox', { name: copy.tags.frontend }));
+  await user.click(within(dialog).getByRole('checkbox', { name: copy.tags.design }));
   await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
@@ -86,6 +88,8 @@ it('creates and edits tasks on the kanban board', { timeout: 30_000 }, async () 
   const createdTask = within(inProgress).getByRole('button', { name: /^Новая задача/ });
   expect(within(createdTask).getByText(copy.priorities.high)).toBeVisible();
   expect(within(createdTask).getByText(assignees[0].username)).toBeVisible();
+  expect(within(createdTask).getByText(copy.tags.frontend)).toBeVisible();
+  expect(within(createdTask).getByText(copy.tags.design)).toBeVisible();
 
   await user.click(createdTask);
   dialog = await screen.findByRole('dialog', { name: copy.form.editTitle });
@@ -125,11 +129,13 @@ it('switches the board between full and compact card views', { timeout: 20_000 }
   });
   expect(within(fullCard).getByText(copy.mock.cardLayout.description)).toBeVisible();
   expect(within(fullCard).getByText(copy.priorities.high)).toBeVisible();
+  expect(within(fullCard).getByText(copy.tags.frontend)).toBeVisible();
 
   await user.click(compactButton);
   expect(compactButton).toHaveAttribute('aria-pressed', 'true');
   expect(fullButton).toHaveAttribute('aria-pressed', 'false');
   expect(within(inProgress).queryByText(copy.mock.cardLayout.description)).not.toBeInTheDocument();
+  expect(within(inProgress).queryByText(copy.tags.frontend)).not.toBeInTheDocument();
 
   const compactCard = within(inProgress).getByRole('button', {
     name: new RegExp(`^${copy.mock.cardLayout.title}`),
@@ -144,4 +150,37 @@ it('switches the board between full and compact card views', { timeout: 20_000 }
 
   await user.click(fullButton);
   expect(within(inProgress).getByText(copy.mock.cardLayout.description)).toBeVisible();
+  expect(within(inProgress).getByText(copy.tags.frontend)).toBeVisible();
+});
+it('filters tasks by title, assignee and tags', { timeout: 30_000 }, async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  const search = screen.getByRole('searchbox', { name: copy.filters.search });
+  await user.type(search, copy.mock.cardLayout.title.split(' ')[0]);
+  expect(screen.getByText(copy.mock.cardLayout.title)).toBeVisible();
+  expect(screen.queryByText(copy.mock.requirements.title)).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: copy.filters.reset }));
+  expect(screen.getByText(copy.mock.requirements.title)).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: new RegExp(`^${copy.filters.assignees}`) }));
+  await user.click(await screen.findByRole('menuitem', { name: assignees[0].username }));
+  await user.keyboard('{Escape}');
+  expect(screen.getByText(copy.mock.requirements.title)).toBeVisible();
+  expect(screen.getByText(copy.mock.cardLayout.title)).toBeVisible();
+  expect(screen.queryByText(copy.mock.notifications.title)).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: copy.filters.reset }));
+  await user.click(screen.getByRole('button', { name: new RegExp(`^${copy.filters.tags}`) }));
+  await user.click(await screen.findByRole('menuitem', { name: copy.tags.research }));
+  await user.keyboard('{Escape}');
+  expect(screen.getByText(copy.mock.requirements.title)).toBeVisible();
+  expect(screen.queryByText(copy.mock.cardLayout.title)).not.toBeInTheDocument();
+  expect(screen.queryByText(copy.mock.notifications.title)).not.toBeInTheDocument();
+
+  await user.type(search, 'нет такой задачи');
+  expect(await screen.findByText(copy.filters.noResults)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: copy.filters.reset }));
+  expect(screen.getByText(copy.mock.cardLayout.title)).toBeVisible();
 });

@@ -18,21 +18,33 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { WorkspaceProjectDto } from '@packages/api';
-import { LayoutGrid, List, Plus } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Check, LayoutGrid, List, Plus, SearchX, Tags, Users, X } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 
 import {
   moveTask,
   TASK_STATUSES,
+  TASK_TAGS,
   type Task,
   type TaskAssignee,
   type TaskPriority,
   type TaskStatus,
+  type TaskTag,
 } from '@/entities/task';
 import { TaskDialog, type TaskFormValues } from '@/features/task-form';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/shared/i18n';
-import { Avatar, Badge, Button, DragHandle } from '@/shared/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  DragHandle,
+  DropdownMenu,
+  EmptyState,
+  SearchField,
+} from '@/shared/ui';
+
+const UNASSIGNED_FILTER = '__unassigned__';
 
 const PRIORITY_BADGE: Record<TaskPriority, 'muted' | 'accent' | 'destructive'> = {
   low: 'muted',
@@ -40,8 +52,26 @@ const PRIORITY_BADGE: Record<TaskPriority, 'muted' | 'accent' | 'destructive'> =
   high: 'destructive',
 };
 
+const TAG_STYLE: Record<TaskTag, string> = {
+  design: 'bg-primary/10 text-primary',
+  frontend: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+  backend: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  research: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+};
+
+const TAG_DOT: Record<TaskTag, string> = {
+  design: 'bg-primary',
+  frontend: 'bg-sky-500',
+  backend: 'bg-amber-500',
+  research: 'bg-emerald-500',
+};
+
 type DialogState = { kind: 'create'; status: TaskStatus } | { kind: 'edit'; task: Task };
 type BoardView = 'compact' | 'full';
+
+function isTaskTag(value: string): value is TaskTag {
+  return TASK_TAGS.some((tag) => tag === value);
+}
 
 export interface ProjectBoardProps {
   project: WorkspaceProjectDto;
@@ -51,16 +81,52 @@ export interface ProjectBoardProps {
 }
 
 export function ProjectBoard({ project, tasks, assignees, onUpdateTasks }: ProjectBoardProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const copy = t.desk;
   const idPrefix = useId();
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [view, setView] = useState<BoardView>('full');
+  const [search, setSearch] = useState('');
+  const [assigneeFilters, setAssigneeFilters] = useState<string[]>([]);
+  const [tagFilters, setTagFilters] = useState<TaskTag[]>([]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const assigneeById = new Map(assignees.map((assignee) => [assignee.id, assignee]));
+  const searchNeedle = search.trim().toLocaleLowerCase(locale);
+  const hasActiveFilters =
+    searchNeedle.length > 0 || assigneeFilters.length > 0 || tagFilters.length > 0;
+  const visibleTasks = tasks.filter((task) => {
+    const matchesTitle =
+      searchNeedle.length === 0 || task.title.toLocaleLowerCase(locale).includes(searchNeedle);
+    const matchesAssignee =
+      assigneeFilters.length === 0 ||
+      assigneeFilters.some((filter) =>
+        filter === UNASSIGNED_FILTER ? task.assigneeId === null : task.assigneeId === filter,
+      );
+    const matchesTags =
+      tagFilters.length === 0 || tagFilters.some((tag) => task.tagIds.includes(tag));
+    return matchesTitle && matchesAssignee && matchesTags;
+  });
+
+  function toggleAssigneeFilter(value: string) {
+    setAssigneeFilters((current) =>
+      current.includes(value) ? current.filter((item) => item !== value) : [...current, value],
+    );
+  }
+
+  function toggleTagFilter(tag: TaskTag) {
+    setTagFilters((current) =>
+      current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag],
+    );
+  }
+
+  function resetFilters() {
+    setSearch('');
+    setAssigneeFilters([]);
+    setTagFilters([]);
+  }
 
   async function saveTask(values: TaskFormValues) {
     if (dialog?.kind === 'edit') {
@@ -82,6 +148,51 @@ export function ProjectBoard({ project, tasks, assignees, onUpdateTasks }: Proje
     const afterDrop = Boolean(activeRect && activeRect.top > over.rect.top + over.rect.height / 2);
     onUpdateTasks((current) => moveTask(current, String(active.id), String(over.id), afterDrop));
   }
+
+  const assigneeFilterItems: {
+    value: string;
+    keepOpen: boolean;
+    separator?: boolean;
+    label: ReactNode;
+  }[] = assignees.map((assignee) => ({
+    value: assignee.id,
+    keepOpen: true,
+    label: (
+      <span className="flex flex-1 items-center justify-between gap-3">
+        <span className="truncate">{assignee.username}</span>
+        {assigneeFilters.includes(assignee.id) && (
+          <Check aria-hidden="true" className="size-4 shrink-0" />
+        )}
+      </span>
+    ),
+  }));
+  assigneeFilterItems.push({
+    value: UNASSIGNED_FILTER,
+    keepOpen: true,
+    separator: true,
+    label: (
+      <span className="flex flex-1 items-center justify-between gap-3">
+        <span className="truncate">{copy.unassigned}</span>
+        {assigneeFilters.includes(UNASSIGNED_FILTER) && (
+          <Check aria-hidden="true" className="size-4 shrink-0" />
+        )}
+      </span>
+    ),
+  });
+
+  const tagFilterItems = TASK_TAGS.map((tag) => ({
+    value: tag,
+    keepOpen: true,
+    label: (
+      <span className="flex flex-1 items-center justify-between gap-3">
+        <span className="flex min-w-0 items-center gap-2">
+          <span aria-hidden="true" className={cn('size-2.5 rounded-full', TAG_DOT[tag])} />
+          <span className="truncate">{copy.tags[tag]}</span>
+        </span>
+        {tagFilters.includes(tag) && <Check aria-hidden="true" className="size-4 shrink-0" />}
+      </span>
+    ),
+  }));
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
@@ -122,19 +233,73 @@ export function ProjectBoard({ project, tasks, assignees, onUpdateTasks }: Proje
           </div>
         </div>
 
-        <div className="grid grid-flow-col auto-cols-[minmax(12rem,1fr)] gap-3 overflow-x-auto pb-2">
-          {TASK_STATUSES.map((status) => (
-            <BoardColumn
-              key={status}
-              status={status}
-              titleId={`${idPrefix}-${status}`}
-              tasks={tasks.filter((task) => task.status === status)}
-              assigneeById={assigneeById}
-              view={view}
-              onEdit={(task) => setDialog({ kind: 'edit', task })}
+        <div
+          role="group"
+          aria-label={copy.filters.label}
+          className="grid gap-3 rounded-xl border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+        >
+          <SearchField
+            label={copy.filters.search}
+            placeholder={copy.filters.searchPlaceholder}
+            value={search}
+            onChange={setSearch}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <DropdownMenu
+              align="end"
+              onSelect={toggleAssigneeFilter}
+              trigger={
+                <Button variant="outline" icon={Users}>
+                  {assigneeFilters.length > 0
+                    ? `${copy.filters.assignees}: ${assigneeFilters.length}`
+                    : copy.filters.assignees}
+                </Button>
+              }
+              items={assigneeFilterItems}
             />
-          ))}
+            <DropdownMenu
+              align="end"
+              onSelect={(value) => {
+                if (isTaskTag(value)) toggleTagFilter(value);
+              }}
+              trigger={
+                <Button variant="outline" icon={Tags}>
+                  {tagFilters.length > 0
+                    ? `${copy.filters.tags}: ${tagFilters.length}`
+                    : copy.filters.tags}
+                </Button>
+              }
+              items={tagFilterItems}
+            />
+            {hasActiveFilters && (
+              <Button variant="ghost" icon={X} onClick={resetFilters}>
+                {copy.filters.reset}
+              </Button>
+            )}
+          </div>
         </div>
+
+        {hasActiveFilters && visibleTasks.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title={copy.filters.noResults}
+            description={copy.filters.noResultsHint}
+          />
+        ) : (
+          <div className="grid grid-flow-col auto-cols-[minmax(12rem,1fr)] gap-3 overflow-x-auto pb-2">
+            {TASK_STATUSES.map((status) => (
+              <BoardColumn
+                key={status}
+                status={status}
+                titleId={`${idPrefix}-${status}`}
+                tasks={visibleTasks.filter((task) => task.status === status)}
+                assigneeById={assigneeById}
+                view={view}
+                onEdit={(task) => setDialog({ kind: 'edit', task })}
+              />
+            ))}
+          </div>
+        )}
 
         {dialog && (
           <TaskDialog
@@ -277,6 +442,21 @@ function TaskCard({
             {task.description && (
               <span className="mt-1 line-clamp-3 block text-xs text-muted-foreground">
                 {task.description}
+              </span>
+            )}
+            {task.tagIds.length > 0 && (
+              <span className="mt-2 flex flex-wrap gap-1">
+                {task.tagIds.map((tag) => (
+                  <span
+                    key={tag}
+                    className={cn(
+                      'inline-flex h-5 items-center rounded-md px-1.5 text-[11px] font-medium',
+                      TAG_STYLE[tag],
+                    )}
+                  >
+                    {copy.tags[tag]}
+                  </span>
+                ))}
               </span>
             )}
             <span className="mt-3 flex min-w-0 flex-wrap items-center gap-2">

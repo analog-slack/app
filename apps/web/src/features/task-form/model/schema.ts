@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { TASK_PRIORITIES, TASK_STATUSES } from '@/entities/task';
+import { TASK_PRIORITIES, TASK_STATUSES, TASK_TAGS } from '@/entities/task';
 import type { Dictionary } from '@/shared/i18n';
 
 export function createTaskSchema(errors: Dictionary['desk']['validation']) {
@@ -10,6 +10,7 @@ export function createTaskSchema(errors: Dictionary['desk']['validation']) {
     status: z.enum(TASK_STATUSES),
     priority: z.enum(TASK_PRIORITIES),
     assigneeId: z.string().nullable(),
+    tagIds: z.array(z.enum(TASK_TAGS)),
   });
 }
 
