@@ -341,12 +341,14 @@ export function ProjectBoard({
           aria-label={copy.filters.label}
           className="grid gap-3 rounded-xl border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
         >
-          <SearchField
-            label={copy.filters.search}
-            placeholder={copy.filters.searchPlaceholder}
-            value={search}
-            onChange={setSearch}
-          />
+          <div className="w-full sm:max-w-md">
+            <SearchField
+              label={copy.filters.search}
+              placeholder={copy.filters.searchPlaceholder}
+              value={search}
+              onChange={setSearch}
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <DropdownMenu
               align="end"
