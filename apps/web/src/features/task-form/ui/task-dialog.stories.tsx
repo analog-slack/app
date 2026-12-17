@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { within } from 'storybook/test';
 
-import type { Task, TaskAssignee } from '@/entities/task';
+import { createDefaultColumns, type Task, type TaskAssignee } from '@/entities/task';
 import { I18nProvider } from '@/shared/i18n';
 
 import { TaskDialog } from './task-dialog';
@@ -15,6 +15,12 @@ const task: Task = {
   assigneeId: 'member-ada',
   dueDate: '2026-12-31',
   tagIds: ['frontend', 'design'],
+  checklist: [
+    { id: 'task-1-1', title: 'Сверстать компактный вид', done: true },
+    { id: 'task-1-2', title: 'Сверстать полный вид', done: false },
+  ],
+  isBlocked: false,
+  blockedReason: null,
 };
 const assignees: TaskAssignee[] = [
   { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },
@@ -35,6 +41,7 @@ const meta = {
     open: true,
     assignees,
     availableTags: ['design', 'frontend', 'backend', 'research'],
+    columns: createDefaultColumns(),
     onOpenChange: () => {},
     onSubmit: async () => {},
     onRequestTransfer: () => {},

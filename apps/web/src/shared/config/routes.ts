@@ -3,6 +3,7 @@ export const ROUTES = {
   LOGIN: '/login',
   REGISTER: '/register',
   PROFILE: '/profile',
+  MY_WORK: '/profile/my-work',
   WORKSPACE_JOIN: '/workspaces/join',
   WORKSPACES: '/profile/workspaces',
   CHAT: (workspaceId: string, projectId: string, chatId: string) =>

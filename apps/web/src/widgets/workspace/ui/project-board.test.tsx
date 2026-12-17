@@ -4,7 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 
-import { createMockTasks, TASK_STATUSES, type Task, type TaskAssignee } from '@/entities/task';
+import {
+  createDefaultColumns,
+  createMockTasks,
+  TASK_STATUSES,
+  type Task,
+  type TaskAssignee,
+  type TaskColumn,
+} from '@/entities/task';
 import { dictionaries, I18nProvider } from '@/shared/i18n';
 
 import { ProjectBoard } from './project-board';
@@ -42,13 +49,16 @@ function BoardHarness() {
       assignees.map((assignee) => assignee.id),
     ),
   );
+  const [columns, setColumns] = useState<TaskColumn[]>(() => createDefaultColumns());
   return (
     <ProjectBoard
       project={project}
       projects={projects}
       tasks={tasks}
+      columns={columns}
       assignees={assignees}
       onUpdateTasks={(update) => setTasks(update)}
+      onUpdateColumns={(update) => setColumns(update)}
     />
   );
 }
@@ -225,6 +235,118 @@ it('adds a custom tag and filters by it', { timeout: 30_000 }, async () => {
   await user.keyboard('{Escape}');
   expect(screen.getByText('Задача со своим тегом')).toBeVisible();
   expect(screen.queryByText(copy.mock.requirements.title)).not.toBeInTheDocument();
+});
+
+it('filters tasks by priority and due date', { timeout: 30_000 }, async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  await user.click(screen.getByRole('button', { name: new RegExp(`^${copy.filters.priority}`) }));
+  await user.click(await screen.findByRole('menuitem', { name: copy.priorities.high }));
+  await user.keyboard('{Escape}');
+  expect(screen.getByText(copy.mock.requirements.title)).toBeVisible();
+  expect(screen.getByText(copy.mock.cardLayout.title)).toBeVisible();
+  expect(screen.queryByText(copy.mock.notifications.title)).not.toBeInTheDocument();
+  expect(screen.queryByText(copy.mock.taskForm.title)).not.toBeInTheDocument();
+  expect(screen.queryByText(copy.mock.auth.title)).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: copy.filters.reset }));
+  await user.click(screen.getByRole('button', { name: new RegExp(`^${copy.filters.dueDate}`) }));
+  await user.click(await screen.findByRole('menuitem', { name: copy.filters.dueDateOptions.none }));
+  await user.keyboard('{Escape}');
+  expect(screen.getByText(copy.mock.auth.title)).toBeVisible();
+  expect(screen.queryByText(copy.mock.requirements.title)).not.toBeInTheDocument();
+});
+
+it('supports task checklists and blocking', { timeout: 30_000 }, async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  await user.click(screen.getByRole('button', { name: copy.actions.createTask }));
+  const dialog = await screen.findByRole('dialog', { name: copy.form.createTitle });
+  await user.type(
+    within(dialog).getByRole('textbox', { name: copy.fields.title }),
+    'Задача с чеклистом',
+  );
+  await user.type(
+    within(dialog).getByRole('textbox', { name: copy.checklist.newItem }),
+    'Проверить вёрстку',
+  );
+  await user.click(within(dialog).getByRole('button', { name: copy.checklist.add }));
+  await user.click(within(dialog).getByRole('checkbox', { name: 'Проверить вёрстку' }));
+  await user.click(within(dialog).getByRole('checkbox', { name: copy.fields.blockTask }));
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
+  expect(await within(dialog).findByText(copy.validation.blockedReasonRequired)).toBeVisible();
+  await user.type(
+    within(dialog).getByRole('textbox', { name: copy.fields.blockedReason }),
+    'Нет доступа к API',
+  );
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  const card = screen.getByRole('button', { name: /^Задача с чеклистом/ });
+  expect(within(card).getByText(copy.checklist.progress(1, 1))).toBeVisible();
+  expect(within(card).getByText(copy.fields.blocked)).toBeVisible();
+  expect(within(card).getByText('Нет доступа к API')).toBeVisible();
+});
+
+it('adds, renames, reorders and removes board columns', { timeout: 30_000 }, async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  await user.click(screen.getByRole('button', { name: copy.columnsSettings.action }));
+  let dialog = await screen.findByRole('dialog', { name: copy.columnsSettings.title });
+  const nameInput = within(dialog).getByRole('textbox', {
+    name: `${copy.columnsSettings.columnName}: ${copy.columns.inProgress}`,
+  });
+  await user.clear(nameInput);
+  await user.type(nameInput, 'Разработка');
+  await user.type(
+    within(dialog).getByRole('textbox', { name: copy.columnsSettings.newColumn }),
+    'Тестирование',
+  );
+  await user.click(within(dialog).getByRole('button', { name: copy.columnsSettings.add }));
+  await user.click(
+    within(dialog).getByRole('button', {
+      name: `${copy.columnsSettings.moveUp}: Тестирование`,
+    }),
+  );
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  expect(screen.getByRole('region', { name: 'Разработка' })).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Тестирование' })).toBeInTheDocument();
+  expect(
+    screen.getAllByRole('heading', { level: 4 }).map((heading) => heading.textContent),
+  ).toEqual([
+    copy.columns.todo,
+    'Разработка',
+    copy.columns.review,
+    'Тестирование',
+    copy.columns.done,
+  ]);
+
+  await user.click(screen.getByRole('button', { name: copy.actions.createTask }));
+  const taskDialog = await screen.findByRole('dialog', { name: copy.form.createTitle });
+  expect(within(taskDialog).getByRole('option', { name: 'Тестирование' })).toBeInTheDocument();
+  await user.click(within(taskDialog).getByRole('button', { name: copy.actions.cancel }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  await user.click(screen.getByRole('button', { name: copy.columnsSettings.action }));
+  dialog = await screen.findByRole('dialog', { name: copy.columnsSettings.title });
+  expect(
+    within(dialog).getByRole('button', {
+      name: `${copy.columnsSettings.remove}: Разработка`,
+    }),
+  ).toBeDisabled();
+  await user.click(
+    within(dialog).getByRole('button', {
+      name: `${copy.columnsSettings.remove}: Тестирование`,
+    }),
+  );
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.queryByRole('region', { name: 'Тестирование' })).not.toBeInTheDocument();
 });
 
 it('moves or copies a task to another project', { timeout: 30_000 }, async () => {

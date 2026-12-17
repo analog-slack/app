@@ -4,11 +4,17 @@ import { TASK_STATUSES, type Task } from './types';
 
 /**
  * Moves a task after a drag-and-drop.
- * `overId` is either a task id (insert relative to that task) or a column status
+ * `overId` is either a task id (insert relative to that task) or a column id
  * (append to that column). `after` is only used when dropping onto a task from
  * another column.
  */
-export function moveTask(tasks: Task[], activeId: string, overId: string, after = false): Task[] {
+export function moveTask(
+  tasks: Task[],
+  activeId: string,
+  overId: string,
+  after = false,
+  columnIds: readonly string[] = TASK_STATUSES,
+): Task[] {
   if (activeId === overId) return tasks;
 
   const activeTask = tasks.find((task) => task.id === activeId);
@@ -30,7 +36,7 @@ export function moveTask(tasks: Task[], activeId: string, overId: string, after 
     return next;
   }
 
-  const targetStatus = TASK_STATUSES.find((status) => status === overId);
+  const targetStatus = columnIds.find((status) => status === overId);
   if (!targetStatus) return tasks;
 
   const withoutActive = tasks.filter((task) => task.id !== activeId);

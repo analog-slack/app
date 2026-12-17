@@ -1,6 +1,7 @@
 import { APP_NAME } from '@/shared/config';
 
 import { ruDesk } from './desk';
+import { ruMyWork } from './my-work';
 import { ruWorkspaces } from './workspaces';
 
 export const ru = {
@@ -23,7 +24,7 @@ export const ru = {
   },
   shell: {
     account: 'Меню профиля',
-    navigation: 'Навигация по проектам',
+    navigation: 'Навигация',
     workspaceInfo: 'Информация о пространстве',
     allWorkspaces: 'Все пространства',
     tasks: 'Задачи',
@@ -130,6 +131,7 @@ export const ru = {
   },
   workspaces: ruWorkspaces,
   desk: ruDesk,
+  myWork: ruMyWork,
   auth: {
     login: {
       title: 'Вход',

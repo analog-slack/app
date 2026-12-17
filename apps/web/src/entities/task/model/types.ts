@@ -1,5 +1,14 @@
 export const TASK_STATUSES = ['todo', 'inProgress', 'review', 'done'] as const;
-export type TaskStatus = (typeof TASK_STATUSES)[number];
+export type DefaultTaskStatus = (typeof TASK_STATUSES)[number];
+
+/** Задачи ссылаются на колонку по идентификатору; колонка может быть пользовательской. */
+export type TaskStatus = string;
+
+export interface TaskColumn {
+  id: TaskStatus;
+  /** null — для стандартной колонки использовать локализованное название по id. */
+  title: string | null;
+}
 
 export const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
@@ -15,6 +24,12 @@ export interface TaskAssignee {
   avatarUrl: string | null;
 }
 
+export interface TaskChecklistItem {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -24,4 +39,7 @@ export interface Task {
   assigneeId: string | null;
   dueDate: string | null;
   tagIds: TaskTag[];
+  checklist: TaskChecklistItem[];
+  isBlocked: boolean;
+  blockedReason: string | null;
 }

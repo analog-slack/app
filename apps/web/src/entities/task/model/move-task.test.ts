@@ -12,6 +12,9 @@ function createTask(id: string, status: Task['status']): Task {
     assigneeId: null,
     dueDate: null,
     tagIds: [],
+    checklist: [],
+    isBlocked: false,
+    blockedReason: null,
   };
 }
 
@@ -69,6 +72,14 @@ it('appends a task when it is dropped on an empty column', () => {
 
   expect(ids(result)).toEqual(['x', 'a']);
   expect(result.find((task) => task.id === 'a')?.status).toBe('done');
+});
+
+it('appends a task to a custom column', () => {
+  const tasks = [createTask('a', 'todo')];
+
+  const result = moveTask(tasks, 'a', 'custom-test', false, ['todo', 'custom-test']);
+
+  expect(result.find((task) => task.id === 'a')?.status).toBe('custom-test');
 });
 
 it('ignores unknown targets and dropping onto itself', () => {

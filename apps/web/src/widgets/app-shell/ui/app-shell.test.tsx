@@ -11,10 +11,12 @@ import { ShellFixture } from './shell-fixture';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 const useParams = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => router, useParams }));
+const usePathname = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => router, useParams, usePathname }));
 
 beforeEach(() => {
   useParams.mockReturnValue({});
+  usePathname.mockReturnValue(ROUTES.PROFILE);
   router.replace.mockReset();
 });
 
@@ -43,6 +45,14 @@ it('открывает проекты отдельно и связывает к�
     ROUTES.PROJECT_TASKS('design', 'web'),
     ROUTES.PROJECT_TASKS('design', 'mobile'),
   ]);
+});
+
+it('открывает «Мою работу» из глобальной навигации', () => {
+  usePathname.mockReturnValue(ROUTES.MY_WORK);
+  render(shell());
+  const link = screen.getByRole('link', { name: 'Моя работа' });
+  expect(link).toHaveAttribute('href', ROUTES.MY_WORK);
+  expect(link).toHaveAttribute('aria-current', 'page');
 });
 
 it('ставит «Задачи» первым пунктом проекта и открывает доску', () => {
@@ -91,7 +101,7 @@ it('отмечает открытый чат и показывает ссылк�
 it('открывает мобильную панель и возвращает фокус после Escape', async () => {
   const user = userEvent.setup();
   render(shell());
-  const trigger = screen.getByRole('button', { name: 'Навигация по проектам' });
+  const trigger = screen.getByRole('button', { name: 'Навигация' });
   await user.click(trigger);
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText('Web')).toBeVisible();

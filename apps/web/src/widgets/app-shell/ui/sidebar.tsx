@@ -7,9 +7,10 @@ import {
   Hash,
   Info,
   Layers,
+  ListTodo,
   SquareKanban,
 } from 'lucide-react';
-import { useParams } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import Link from 'next/link';
 
 import { PREVIEW_CHATS, ROUTES } from '@/shared/config';
@@ -25,12 +26,20 @@ const query = { retry: false, staleTime: 30_000 } as const;
 
 export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
   const { t } = useI18n();
+  const pathname = usePathname();
   const workspaces = useWorkspacesList({ query });
   const items = workspaces.data ?? [];
   const current = items.find((item) => item.id === workspaceId) ?? items[0];
 
   return (
     <nav aria-label={t.shell.navigation} className="flex min-h-0 flex-1 flex-col gap-5 p-3">
+      <NavItem
+        href={ROUTES.MY_WORK}
+        onNavigate={onNavigate}
+        label={t.myWork.title}
+        icon={ListTodo}
+        active={pathname === ROUTES.MY_WORK}
+      />
       {workspaces.isPending || workspaces.isError ? (
         <NavigationStatus error={workspaces.isError} retry={() => void workspaces.refetch()} />
       ) : current ? (

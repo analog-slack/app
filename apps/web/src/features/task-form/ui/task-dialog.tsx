@@ -4,19 +4,21 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as Modal from '@radix-ui/react-dialog';
 import { ArrowRightLeft, X } from 'lucide-react';
 import { type SubmitEvent, useMemo } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import {
+  getTaskColumnTitle,
   TASK_PRIORITIES,
-  TASK_STATUSES,
   type Task,
   type TaskAssignee,
+  type TaskColumn,
   type TaskStatus,
 } from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
-import { Button, DateField, IconButton, Select, Textarea, TextField } from '@/shared/ui';
+import { Button, Checkbox, DateField, IconButton, Select, Textarea, TextField } from '@/shared/ui';
 
 import { createTaskSchema, type TaskFormValues } from '../model/schema';
+import { TaskChecklistField } from './task-checklist-field';
 import { TaskTagsField } from './task-tags-field';
 
 export interface TaskDialogProps {
@@ -24,6 +26,7 @@ export interface TaskDialogProps {
   task?: Task;
   assignees: TaskAssignee[];
   availableTags: string[];
+  columns: TaskColumn[];
   defaultStatus?: TaskStatus;
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
@@ -35,7 +38,8 @@ export function TaskDialog({
   task,
   assignees,
   availableTags,
-  defaultStatus = 'todo',
+  columns,
+  defaultStatus = columns[0]?.id ?? 'todo',
   onOpenChange,
   onSubmit,
   onRequestTransfer,
@@ -59,14 +63,22 @@ export function TaskDialog({
       assigneeId: task?.assigneeId ?? null,
       dueDate: task?.dueDate ?? '',
       tagIds: task?.tagIds ?? [],
+      checklist: task?.checklist ?? [],
+      isBlocked: task?.isBlocked ?? false,
+      blockedReason: task?.blockedReason ?? '',
     },
   });
+  const isBlocked = useWatch({ control, name: 'isBlocked' });
 
   function save(event: SubmitEvent<HTMLFormElement>) {
     void handleSubmit(async (values) => {
       clearErrors('root');
       try {
-        await onSubmit({ ...values, dueDate: values.dueDate || null });
+        await onSubmit({
+          ...values,
+          dueDate: values.dueDate || null,
+          blockedReason: values.isBlocked ? values.blockedReason?.trim() || null : null,
+        });
         onOpenChange(false);
       } catch {
         setError('root', { message: copy.errors.save });
@@ -84,7 +96,7 @@ export function TaskDialog({
         <Modal.Overlay className="fixed inset-0 z-40 bg-foreground/40" />
         <Modal.Content
           aria-busy={isSubmitting}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-1/2 overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl sm:p-6"
+          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl -translate-1/2 overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl sm:p-6"
         >
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -132,10 +144,10 @@ export function TaskDialog({
                 control={control}
                 name="status"
                 render={({ field }) => (
-                  <Select label={copy.fields.status} {...field}>
-                    {TASK_STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {copy.columns[status]}
+                  <Select label={copy.fields.status} error={errors.status?.message} {...field}>
+                    {columns.map((column) => (
+                      <option key={column.id} value={column.id}>
+                        {getTaskColumnTitle(column, copy)}
                       </option>
                     ))}
                   </Select>
@@ -198,6 +210,44 @@ export function TaskDialog({
                 />
               )}
             />
+            <Controller
+              control={control}
+              name="checklist"
+              render={({ field }) => (
+                <TaskChecklistField value={field.value} onChange={field.onChange} />
+              )}
+            />
+            <div className="grid gap-2">
+              <Controller
+                control={control}
+                name="isBlocked"
+                render={({ field }) => (
+                  <Checkbox
+                    label={copy.fields.blockTask}
+                    checked={field.value}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+              {isBlocked && (
+                <Controller
+                  control={control}
+                  name="blockedReason"
+                  render={({ field }) => (
+                    <Textarea
+                      label={copy.fields.blockedReason}
+                      error={errors.blockedReason?.message}
+                      placeholder={copy.fields.blockedReasonPlaceholder}
+                      maxLength={500}
+                      rows={2}
+                      value={field.value ?? ''}
+                      onBlur={field.onBlur}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+              )}
+            </div>
 
             {task && onRequestTransfer && (
               <div className="border-t border-border pt-4">

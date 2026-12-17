@@ -3,7 +3,13 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { within } from 'storybook/test';
 import { useState } from 'react';
 
-import { createMockTasks, type Task, type TaskAssignee } from '@/entities/task';
+import {
+  createDefaultColumns,
+  createMockTasks,
+  type Task,
+  type TaskAssignee,
+  type TaskColumn,
+} from '@/entities/task';
 import { dictionaries, I18nProvider } from '@/shared/i18n';
 
 import { ProjectBoard, type ProjectBoardProps } from './project-board';
@@ -30,9 +36,22 @@ const projects: WorkspaceProjectDto[] = [
   },
 ];
 
-function StatefulBoard({ tasks: initialTasks, ...props }: ProjectBoardProps) {
+function StatefulBoard({
+  tasks: initialTasks,
+  columns: initialColumns,
+  ...props
+}: ProjectBoardProps) {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
-  return <ProjectBoard {...props} tasks={tasks} onUpdateTasks={(update) => setTasks(update)} />;
+  const [columns, setColumns] = useState<TaskColumn[]>(initialColumns);
+  return (
+    <ProjectBoard
+      {...props}
+      tasks={tasks}
+      columns={columns}
+      onUpdateTasks={(update) => setTasks(update)}
+      onUpdateColumns={(update) => setColumns(update)}
+    />
+  );
 }
 
 const meta = {
@@ -49,8 +68,10 @@ const meta = {
     project,
     projects,
     tasks: [],
+    columns: createDefaultColumns(),
     assignees,
     onUpdateTasks: () => {},
+    onUpdateColumns: () => {},
   },
 } satisfies Meta<typeof ProjectBoard>;
 

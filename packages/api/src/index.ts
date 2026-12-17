@@ -16,6 +16,8 @@ export {
   workspacesCreate,
   workspacesCreateInvitation,
   workspacesCreateProject,
+  workspacesListMembers,
+  workspacesListProjects,
   workspacesRemove,
   workspacesRemoveMember,
   workspacesRemoveProject,

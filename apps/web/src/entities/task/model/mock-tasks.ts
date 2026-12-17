@@ -1,9 +1,31 @@
 import type { Dictionary } from '@/shared/i18n';
 
-import type { Task } from './types';
+import type { Task, TaskChecklistItem } from './types';
+
+/**
+ * В демо-данных текущий пользователь должен получать задачи, поэтому его id
+ * ставится первым: createMockTasks назначает первые карточки первому участнику.
+ */
+export function orderMockMembers(
+  memberIds: readonly string[],
+  currentUserId?: string | null,
+): string[] {
+  if (!currentUserId) return [...memberIds];
+  return [currentUserId, ...memberIds.filter((id) => id !== currentUserId)];
+}
 
 export function createMockTasks(t: Dictionary['desk'], memberIds: readonly string[] = []): Task[] {
   const [first, second] = memberIds;
+  const checklist = (
+    prefix: string,
+    items: readonly string[],
+    done: readonly boolean[] = [],
+  ): TaskChecklistItem[] =>
+    items.map((title, index) => ({
+      id: `${prefix}-${index + 1}`,
+      title,
+      done: done[index] ?? false,
+    }));
 
   return [
     {
@@ -15,6 +37,9 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       priority: 'high',
       assigneeId: first ?? null,
       tagIds: ['research'],
+      checklist: checklist('mock-requirements', t.mock.requirements.checklist, [true, false]),
+      isBlocked: false,
+      blockedReason: null,
     },
     {
       id: 'mock-notifications',
@@ -25,6 +50,9 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       priority: 'medium',
       assigneeId: second ?? first ?? null,
       tagIds: ['backend'],
+      checklist: checklist('mock-notifications', t.mock.notifications.checklist),
+      isBlocked: true,
+      blockedReason: t.mock.notifications.blockedReason,
     },
     {
       id: 'mock-card-layout',
@@ -35,6 +63,9 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       priority: 'high',
       assigneeId: first ?? null,
       tagIds: ['frontend', 'design'],
+      checklist: checklist('mock-card-layout', t.mock.cardLayout.checklist, [true, true]),
+      isBlocked: false,
+      blockedReason: null,
     },
     {
       id: 'mock-task-form',
@@ -43,8 +74,11 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       description: t.mock.taskForm.description,
       status: 'review',
       priority: 'medium',
-      assigneeId: second ?? first ?? null,
+      assigneeId: first ?? null,
       tagIds: ['frontend'],
+      checklist: checklist('mock-task-form', t.mock.taskForm.checklist, [true, false]),
+      isBlocked: false,
+      blockedReason: null,
     },
     {
       id: 'mock-auth',
@@ -55,6 +89,9 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
       priority: 'low',
       assigneeId: null,
       tagIds: ['backend'],
+      checklist: [],
+      isBlocked: false,
+      blockedReason: null,
     },
   ];
 }

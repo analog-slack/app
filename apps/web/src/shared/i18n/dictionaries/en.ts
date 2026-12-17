@@ -3,6 +3,7 @@ import { APP_NAME } from '@/shared/config';
 import type { Dictionary } from './ru';
 
 import { enDesk } from './desk';
+import { enMyWork } from './my-work';
 import { enWorkspaces } from './workspaces';
 
 export const en: Dictionary = {
@@ -25,7 +26,7 @@ export const en: Dictionary = {
   },
   shell: {
     account: 'Profile menu',
-    navigation: 'Project navigation',
+    navigation: 'Navigation',
     workspaceInfo: 'Workspace information',
     allWorkspaces: 'All workspaces',
     tasks: 'Tasks',
@@ -132,6 +133,7 @@ export const en: Dictionary = {
   },
   workspaces: enWorkspaces,
   desk: enDesk,
+  myWork: enMyWork,
   auth: {
     login: {
       title: 'Log in',
