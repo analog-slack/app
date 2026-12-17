@@ -65,6 +65,7 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
     <ProjectBoard
       key={project.id}
       project={project}
+      projects={projects}
       tasks={tasksByProject[project.id] ?? createMockTasks(t.desk, memberIds)}
       assignees={assignees}
       onUpdateTasks={(update) =>

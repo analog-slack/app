@@ -10,6 +10,7 @@ function createTask(id: string, status: Task['status']): Task {
     status,
     priority: 'medium',
     assigneeId: null,
+    dueDate: null,
     tagIds: [],
   };
 }

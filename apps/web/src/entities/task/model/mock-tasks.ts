@@ -8,6 +8,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
   return [
     {
       id: 'mock-requirements',
+      dueDate: '2026-12-22',
       title: t.mock.requirements.title,
       description: t.mock.requirements.description,
       status: 'todo',
@@ -17,6 +18,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
     },
     {
       id: 'mock-notifications',
+      dueDate: '2026-12-25',
       title: t.mock.notifications.title,
       description: t.mock.notifications.description,
       status: 'todo',
@@ -26,6 +28,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
     },
     {
       id: 'mock-card-layout',
+      dueDate: '2026-12-19',
       title: t.mock.cardLayout.title,
       description: t.mock.cardLayout.description,
       status: 'inProgress',
@@ -35,6 +38,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
     },
     {
       id: 'mock-task-form',
+      dueDate: '2026-12-23',
       title: t.mock.taskForm.title,
       description: t.mock.taskForm.description,
       status: 'review',
@@ -44,6 +48,7 @@ export function createMockTasks(t: Dictionary['desk'], memberIds: readonly strin
     },
     {
       id: 'mock-auth',
+      dueDate: null,
       title: t.mock.auth.title,
       description: t.mock.auth.description,
       status: 'done',

@@ -2,39 +2,43 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as Modal from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { ArrowRightLeft, X } from 'lucide-react';
 import { type SubmitEvent, useMemo } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import {
   TASK_PRIORITIES,
   TASK_STATUSES,
-  TASK_TAGS,
   type Task,
   type TaskAssignee,
   type TaskStatus,
 } from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
-import { Button, Checkbox, IconButton, Select, Textarea, TextField } from '@/shared/ui';
+import { Button, DateField, IconButton, Select, Textarea, TextField } from '@/shared/ui';
 
 import { createTaskSchema, type TaskFormValues } from '../model/schema';
+import { TaskTagsField } from './task-tags-field';
 
 export interface TaskDialogProps {
   open: boolean;
   task?: Task;
   assignees: TaskAssignee[];
+  availableTags: string[];
   defaultStatus?: TaskStatus;
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
+  onRequestTransfer?: (task: Task) => void;
 }
 
 export function TaskDialog({
   open,
   task,
   assignees,
+  availableTags,
   defaultStatus = 'todo',
   onOpenChange,
   onSubmit,
+  onRequestTransfer,
 }: TaskDialogProps) {
   const { t } = useI18n();
   const copy = t.desk;
@@ -53,6 +57,7 @@ export function TaskDialog({
       status: task?.status ?? defaultStatus,
       priority: task?.priority ?? 'medium',
       assigneeId: task?.assigneeId ?? null,
+      dueDate: task?.dueDate ?? '',
       tagIds: task?.tagIds ?? [],
     },
   });
@@ -61,7 +66,7 @@ export function TaskDialog({
     void handleSubmit(async (values) => {
       clearErrors('root');
       try {
-        await onSubmit(values);
+        await onSubmit({ ...values, dueDate: values.dueDate || null });
         onOpenChange(false);
       } catch {
         setError('root', { message: copy.errors.save });
@@ -171,29 +176,41 @@ export function TaskDialog({
             />
             <Controller
               control={control}
-              name="tagIds"
+              name="dueDate"
               render={({ field }) => (
-                <fieldset className="grid gap-1.5">
-                  <legend className="text-sm font-medium">{copy.fields.tags}</legend>
-                  <div className="flex flex-wrap gap-x-4 gap-y-2">
-                    {TASK_TAGS.map((tag) => (
-                      <Checkbox
-                        key={tag}
-                        label={copy.tags[tag]}
-                        checked={field.value.includes(tag)}
-                        onChange={(checked) =>
-                          field.onChange(
-                            checked
-                              ? [...field.value, tag]
-                              : field.value.filter((item) => item !== tag),
-                          )
-                        }
-                      />
-                    ))}
-                  </div>
-                </fieldset>
+                <DateField
+                  label={copy.fields.dueDate}
+                  error={errors.dueDate?.message}
+                  value={field.value ?? ''}
+                  onBlur={field.onBlur}
+                  onChange={field.onChange}
+                />
               )}
             />
+            <Controller
+              control={control}
+              name="tagIds"
+              render={({ field }) => (
+                <TaskTagsField
+                  availableTags={availableTags}
+                  value={field.value}
+                  onChange={field.onChange}
+                />
+              )}
+            />
+
+            {task && onRequestTransfer && (
+              <div className="border-t border-border pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  icon={ArrowRightLeft}
+                  onClick={() => onRequestTransfer(task)}
+                >
+                  {copy.actions.transferTask}
+                </Button>
+              </div>
+            )}
 
             {errors.root?.message && (
               <p role="alert" className="text-sm text-destructive">

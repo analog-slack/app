@@ -5,7 +5,9 @@ export const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
 export const TASK_TAGS = ['design', 'frontend', 'backend', 'research'] as const;
-export type TaskTag = (typeof TASK_TAGS)[number];
+export type DefaultTaskTag = (typeof TASK_TAGS)[number];
+/** Значение тега: предустановленный идентификатор или добавленный пользователем текст. */
+export type TaskTag = string;
 
 export interface TaskAssignee {
   id: string;
@@ -20,5 +22,6 @@ export interface Task {
   status: TaskStatus;
   priority: TaskPriority;
   assigneeId: string | null;
+  dueDate: string | null;
   tagIds: TaskTag[];
 }

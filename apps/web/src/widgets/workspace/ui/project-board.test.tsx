@@ -24,6 +24,16 @@ const assignees: TaskAssignee[] = [
   { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },
   { id: 'member-sam', username: 'Sam Lee', avatarUrl: null },
 ];
+const projects: WorkspaceProjectDto[] = [
+  project,
+  {
+    id: 'project-mobile',
+    workspaceId: project.workspaceId,
+    name: 'Mobile',
+    description: null,
+    createdAt: null,
+  },
+];
 
 function BoardHarness() {
   const [tasks, setTasks] = useState<Task[]>(() =>
@@ -35,6 +45,7 @@ function BoardHarness() {
   return (
     <ProjectBoard
       project={project}
+      projects={projects}
       tasks={tasks}
       assignees={assignees}
       onUpdateTasks={(update) => setTasks(update)}
@@ -79,8 +90,11 @@ it('creates and edits tasks on the kanban board', { timeout: 30_000 }, async () 
   const assigneeSelect = within(dialog).getByRole('combobox', { name: copy.fields.assignee });
   expect(assigneeSelect).toHaveValue('');
   await user.selectOptions(assigneeSelect, assignees[0].id);
-  await user.click(within(dialog).getByRole('checkbox', { name: copy.tags.frontend }));
-  await user.click(within(dialog).getByRole('checkbox', { name: copy.tags.design }));
+  await user.type(within(dialog).getByLabelText(copy.fields.dueDate), '2026-12-31');
+  await user.click(within(dialog).getByRole('button', { name: copy.fields.tagsPlaceholder }));
+  await user.click(await screen.findByRole('menuitem', { name: copy.tags.frontend }));
+  await user.click(screen.getByRole('menuitem', { name: copy.tags.design }));
+  await user.keyboard('{Escape}');
   await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
@@ -90,6 +104,10 @@ it('creates and edits tasks on the kanban board', { timeout: 30_000 }, async () 
   expect(within(createdTask).getByText(assignees[0].username)).toBeVisible();
   expect(within(createdTask).getByText(copy.tags.frontend)).toBeVisible();
   expect(within(createdTask).getByText(copy.tags.design)).toBeVisible();
+  const dueDate = new Intl.DateTimeFormat('ru', { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    new Date('2026-12-31T00:00:00.000Z'),
+  );
+  expect(within(createdTask).getByText(dueDate)).toBeVisible();
 
   await user.click(createdTask);
   dialog = await screen.findByRole('dialog', { name: copy.form.editTitle });
@@ -183,4 +201,61 @@ it('filters tasks by title, assignee and tags', { timeout: 30_000 }, async () =>
   expect(await screen.findByText(copy.filters.noResults)).toBeVisible();
   await user.click(screen.getByRole('button', { name: copy.filters.reset }));
   expect(screen.getByText(copy.mock.cardLayout.title)).toBeVisible();
+});
+it('adds a custom tag and filters by it', { timeout: 30_000 }, async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  await user.click(screen.getByRole('button', { name: copy.actions.createTask }));
+  const dialog = await screen.findByRole('dialog', { name: copy.form.createTitle });
+  await user.type(
+    within(dialog).getByRole('textbox', { name: copy.fields.title }),
+    'Задача со своим тегом',
+  );
+  await user.type(within(dialog).getByRole('textbox', { name: copy.fields.newTag }), 'Срочно');
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.addTag }));
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  expect(screen.getByText('Задача со своим тегом')).toBeVisible();
+  expect(screen.getByText('Срочно')).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: new RegExp(`^${copy.filters.tags}`) }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Срочно' }));
+  await user.keyboard('{Escape}');
+  expect(screen.getByText('Задача со своим тегом')).toBeVisible();
+  expect(screen.queryByText(copy.mock.requirements.title)).not.toBeInTheDocument();
+});
+
+it('moves or copies a task to another project', { timeout: 30_000 }, async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  async function openTransferDialog() {
+    await user.click(
+      screen.getByRole('button', { name: new RegExp(`^${copy.mock.cardLayout.title}`) }),
+    );
+    const editDialog = await screen.findByRole('dialog', { name: copy.form.editTitle });
+    await user.click(within(editDialog).getByRole('button', { name: copy.actions.transferTask }));
+    return screen.findByRole('dialog', { name: copy.transfer.title });
+  }
+
+  let transferDialog = await openTransferDialog();
+  let projectSelect = within(transferDialog).getByRole('combobox', {
+    name: copy.transfer.project,
+  });
+  expect(within(projectSelect).queryByRole('option', { name: 'Web' })).not.toBeInTheDocument();
+  expect(within(projectSelect).getByRole('option', { name: 'Mobile' })).toBeInTheDocument();
+  await user.selectOptions(projectSelect, 'project-mobile');
+  await user.click(within(transferDialog).getByRole('checkbox', { name: copy.transfer.copy }));
+  await user.click(within(transferDialog).getByRole('button', { name: copy.actions.copyTask }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByText(copy.mock.cardLayout.title)).toBeVisible();
+
+  transferDialog = await openTransferDialog();
+  projectSelect = within(transferDialog).getByRole('combobox', { name: copy.transfer.project });
+  await user.selectOptions(projectSelect, 'project-mobile');
+  await user.click(within(transferDialog).getByRole('button', { name: copy.actions.moveTask }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.queryByText(copy.mock.cardLayout.title)).not.toBeInTheDocument();
 });

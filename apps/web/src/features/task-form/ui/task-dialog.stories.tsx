@@ -13,6 +13,7 @@ const task: Task = {
   status: 'inProgress',
   priority: 'high',
   assigneeId: 'member-ada',
+  dueDate: '2026-12-31',
   tagIds: ['frontend', 'design'],
 };
 const assignees: TaskAssignee[] = [
@@ -33,8 +34,10 @@ const meta = {
   args: {
     open: true,
     assignees,
+    availableTags: ['design', 'frontend', 'backend', 'research'],
     onOpenChange: () => {},
     onSubmit: async () => {},
+    onRequestTransfer: () => {},
   },
 } satisfies Meta<typeof TaskDialog>;
 

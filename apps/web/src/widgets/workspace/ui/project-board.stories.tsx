@@ -19,6 +19,16 @@ const assignees: TaskAssignee[] = [
   { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },
   { id: 'member-sam', username: 'Sam Lee', avatarUrl: null },
 ];
+const projects: WorkspaceProjectDto[] = [
+  project,
+  {
+    id: 'project-mobile',
+    workspaceId: project.workspaceId,
+    name: 'Mobile',
+    description: null,
+    createdAt: null,
+  },
+];
 
 function StatefulBoard({ tasks: initialTasks, ...props }: ProjectBoardProps) {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
@@ -37,6 +47,7 @@ const meta = {
   ],
   args: {
     project,
+    projects,
     tasks: [],
     assignees,
     onUpdateTasks: () => {},

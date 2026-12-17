@@ -23,20 +23,22 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { WorkspaceProjectDto } from '@packages/api';
-import { Check, LayoutGrid, List, Plus, SearchX, Tags, Users, X } from 'lucide-react';
+import { CalendarDays, Check, LayoutGrid, List, Plus, SearchX, Tags, Users, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
 import {
+  getTaskTagLabel,
   moveTask,
   TASK_STATUSES,
   TASK_TAGS,
+  type DefaultTaskTag,
   type Task,
   type TaskAssignee,
   type TaskPriority,
   type TaskStatus,
   type TaskTag,
 } from '@/entities/task';
-import { TaskDialog, type TaskFormValues } from '@/features/task-form';
+import { TaskDialog, TaskTransferDialog, type TaskFormValues } from '@/features/task-form';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/shared/i18n';
 import {
@@ -57,14 +59,14 @@ const PRIORITY_BADGE: Record<TaskPriority, 'muted' | 'accent' | 'destructive'> =
   high: 'destructive',
 };
 
-const TAG_STYLE: Record<TaskTag, string> = {
+const TAG_STYLE: Record<DefaultTaskTag, string> = {
   design: 'bg-primary/10 text-primary',
   frontend: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
   backend: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
   research: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
 };
 
-const TAG_DOT: Record<TaskTag, string> = {
+const TAG_DOT: Record<DefaultTaskTag, string> = {
   design: 'bg-primary',
   frontend: 'bg-sky-500',
   backend: 'bg-amber-500',
@@ -88,8 +90,24 @@ const STATUS_DOT: Record<TaskStatus, string> = {
 type DialogState = { kind: 'create'; status: TaskStatus } | { kind: 'edit'; task: Task };
 type BoardView = 'compact' | 'full';
 
-function isTaskTag(value: string): value is TaskTag {
-  return TASK_TAGS.some((tag) => tag === value);
+function getDefaultTag(tag: string): DefaultTaskTag | undefined {
+  return TASK_TAGS.find((item) => item === tag);
+}
+
+function getTagStyle(tag: TaskTag): string {
+  const defaultTag = getDefaultTag(tag);
+  return defaultTag ? TAG_STYLE[defaultTag] : 'bg-secondary text-secondary-foreground';
+}
+
+function getTagDotStyle(tag: TaskTag): string {
+  const defaultTag = getDefaultTag(tag);
+  return defaultTag ? TAG_DOT[defaultTag] : 'bg-muted-foreground/60';
+}
+
+function formatTaskDate(value: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    new Date(`${value}T00:00:00.000Z`),
+  );
 }
 
 function getTaskColumn(tasks: Task[], id: string): TaskStatus | null {
@@ -100,16 +118,24 @@ function getTaskColumn(tasks: Task[], id: string): TaskStatus | null {
 
 export interface ProjectBoardProps {
   project: WorkspaceProjectDto;
+  projects: WorkspaceProjectDto[];
   tasks: Task[];
   assignees: TaskAssignee[];
   onUpdateTasks: (update: (tasks: Task[]) => Task[]) => void;
 }
 
-export function ProjectBoard({ project, tasks, assignees, onUpdateTasks }: ProjectBoardProps) {
+export function ProjectBoard({
+  project,
+  projects,
+  tasks,
+  assignees,
+  onUpdateTasks,
+}: ProjectBoardProps) {
   const { t, locale } = useI18n();
   const copy = t.desk;
   const idPrefix = useId();
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [transferTask, setTransferTask] = useState<Task | null>(null);
   const [view, setView] = useState<BoardView>('full');
   const [search, setSearch] = useState('');
   const [assigneeFilters, setAssigneeFilters] = useState<string[]>([]);
@@ -121,6 +147,9 @@ export function ProjectBoard({ project, tasks, assignees, onUpdateTasks }: Proje
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const assigneeById = new Map(assignees.map((assignee) => [assignee.id, assignee]));
+  const availableTags = Array.from(
+    new Set<string>([...TASK_TAGS, ...tasks.flatMap((task) => task.tagIds)]),
+  );
   const searchNeedle = search.trim().toLocaleLowerCase(locale);
   const hasActiveFilters =
     searchNeedle.length > 0 || assigneeFilters.length > 0 || tagFilters.length > 0;
@@ -194,6 +223,15 @@ export function ProjectBoard({ project, tasks, assignees, onUpdateTasks }: Proje
     onUpdateTasks((current) => [...current, { id, ...values }]);
   }
 
+  function handleTransfer(values: { targetProjectId: string; copy: boolean }) {
+    if (!transferTask) return;
+    if (!values.copy) {
+      onUpdateTasks((current) => current.filter((task) => task.id !== transferTask.id));
+    }
+    setTransferTask(null);
+    setDialog(null);
+  }
+
   function handleDragEnd(event: DragEndEvent) {
     setActiveTaskId(null);
     setOverColumn(null);
@@ -238,14 +276,14 @@ export function ProjectBoard({ project, tasks, assignees, onUpdateTasks }: Proje
     ),
   });
 
-  const tagFilterItems = TASK_TAGS.map((tag) => ({
+  const tagFilterItems = availableTags.map((tag) => ({
     value: tag,
     keepOpen: true,
     label: (
       <span className="flex flex-1 items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-2">
-          <span aria-hidden="true" className={cn('size-2.5 rounded-full', TAG_DOT[tag])} />
-          <span className="truncate">{copy.tags[tag]}</span>
+          <span aria-hidden="true" className={cn('size-2.5 rounded-full', getTagDotStyle(tag))} />
+          <span className="truncate">{getTaskTagLabel(tag, copy)}</span>
         </span>
         {tagFilters.includes(tag) && <Check aria-hidden="true" className="size-4 shrink-0" />}
       </span>
@@ -324,9 +362,7 @@ export function ProjectBoard({ project, tasks, assignees, onUpdateTasks }: Proje
             />
             <DropdownMenu
               align="end"
-              onSelect={(value) => {
-                if (isTaskTag(value)) toggleTagFilter(value);
-              }}
+              onSelect={toggleTagFilter}
               trigger={
                 <Button variant="outline" icon={Tags}>
                   {tagFilters.length > 0
@@ -373,11 +409,25 @@ export function ProjectBoard({ project, tasks, assignees, onUpdateTasks }: Proje
             open
             task={dialog.kind === 'edit' ? dialog.task : undefined}
             assignees={assignees}
+            availableTags={availableTags}
             defaultStatus={dialog.kind === 'create' ? dialog.status : undefined}
             onOpenChange={(open) => {
               if (!open) setDialog(null);
             }}
             onSubmit={saveTask}
+            onRequestTransfer={(task) => setTransferTask(task)}
+          />
+        )}
+
+        {transferTask && (
+          <TaskTransferDialog
+            open
+            projects={projects}
+            currentProjectId={project.id}
+            onOpenChange={(open) => {
+              if (!open) setTransferTask(null);
+            }}
+            onSubmit={handleTransfer}
           />
         )}
       </div>
@@ -529,7 +579,7 @@ function TaskCardContent({
   onEdit?: (task: Task) => void;
   dragHandle?: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const copy = t.desk;
 
   if (view === 'compact') {
@@ -577,15 +627,21 @@ function TaskCardContent({
             key={tag}
             className={cn(
               'inline-flex h-5 items-center rounded-md px-1.5 text-[11px] font-medium',
-              TAG_STYLE[tag],
+              getTagStyle(tag),
             )}
           >
-            {copy.tags[tag]}
+            {getTaskTagLabel(tag, copy)}
           </span>
         ))}
       </span>
       <span className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
         <Badge variant={PRIORITY_BADGE[task.priority]}>{copy.priorities[task.priority]}</Badge>
+        {task.dueDate && (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <CalendarDays aria-hidden="true" className="size-3.5" />
+            <time dateTime={task.dueDate}>{formatTaskDate(task.dueDate, locale)}</time>
+          </span>
+        )}
         {assignee ? (
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <Avatar name={assignee.username} src={assignee.avatarUrl ?? undefined} size="xs" />
