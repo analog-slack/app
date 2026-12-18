@@ -3,6 +3,7 @@ import {
   getWorkspacesListMembersQueryKey,
   getWorkspacesListProjectsQueryKey,
   getWorkspacesListQueryKey,
+  initApiTransport,
   type AuthUserDto,
   type WorkspaceMemberDto,
   type WorkspaceProjectDto,
@@ -11,6 +12,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { expect, it, vi } from 'vitest';
 
 import { ROUTES } from '@/shared/config';
@@ -61,6 +63,16 @@ const members: WorkspaceMemberDto[] = [
   },
 ];
 
+function renderWithClient(client: QueryClient) {
+  return render(
+    <QueryClientProvider client={client}>
+      <I18nProvider initialLocale="ru">
+        <MyWork />
+      </I18nProvider>
+    </QueryClientProvider>,
+  );
+}
+
 function renderMyWork({
   projects = [project],
   workspaces = [workspace],
@@ -77,14 +89,28 @@ function renderMyWork({
     client.setQueryData(getWorkspacesListProjectsQueryKey(item.id), projects);
     client.setQueryData(getWorkspacesListMembersQueryKey(item.id), members);
   }
+  return renderWithClient(client);
+}
 
-  return render(
-    <QueryClientProvider client={client}>
-      <I18nProvider initialLocale="ru">
-        <MyWork />
-      </I18nProvider>
-    </QueryClientProvider>,
-  );
+function renderMyWorkWithRequests() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderWithClient(client);
+}
+
+function installTransport(
+  reply: (config: InternalAxiosRequestConfig) => { status?: number; data?: unknown },
+) {
+  const client = axios.create({
+    adapter: async (config) => {
+      const { status = 200, data } = reply(config);
+      const response = { status, data, config, statusText: String(status), headers: {} };
+      if (status >= 400) {
+        throw new AxiosError('My Work request failed', undefined, config, undefined, response);
+      }
+      return response;
+    },
+  });
+  initApiTransport(async (config) => (await client.request(config)).data);
 }
 
 it(
@@ -110,16 +136,68 @@ it(
       `${ROUTES.PROJECT_TASKS(workspace.id, project.id)}?task=mock-requirements`,
     );
 
-    await userEventSetup.click(screen.getByRole('tab', { name: 'На проверке' }));
-    expect(screen.getByText(dictionaries.ru.desk.mock.taskForm.title)).toBeVisible();
+    await userEventSetup.click(
+      screen.getByRole('tab', { name: dictionaries.ru.myWork.tabs.review }),
+    );
+    expect(screen.getByText(dictionaries.ru.myWork.empty.review)).toBeVisible();
+    expect(screen.getByText(dictionaries.ru.myWork.empty.reviewHint)).toBeVisible();
+    expect(screen.queryByText(dictionaries.ru.desk.mock.taskForm.title)).not.toBeInTheDocument();
 
-    await userEventSetup.click(screen.getByRole('tab', { name: 'Упоминания' }));
+    await userEventSetup.click(
+      screen.getByRole('tab', { name: dictionaries.ru.myWork.tabs.mentions }),
+    );
     expect(screen.getByText(dictionaries.ru.myWork.empty.mentions)).toBeVisible();
   },
 );
+
+it('switches My Work tabs with the keyboard', { timeout: 20_000 }, async () => {
+  const userEventSetup = userEvent.setup();
+  renderMyWork();
+
+  const tasksTab = await screen.findByRole('tab', { name: dictionaries.ru.myWork.tabs.tasks });
+  tasksTab.focus();
+  await userEventSetup.keyboard('{ArrowRight}');
+
+  expect(screen.getByRole('tab', { name: dictionaries.ru.myWork.tabs.review })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(screen.getByText(dictionaries.ru.myWork.empty.review)).toBeVisible();
+});
 
 it('shows an empty state when the user has no projects', { timeout: 20_000 }, async () => {
   renderMyWork({ projects: [] });
 
   expect(await screen.findByText(dictionaries.ru.myWork.empty.tasks)).toBeVisible();
+});
+
+it('shows a loader while My Work is loading', { timeout: 20_000 }, () => {
+  initApiTransport(() => new Promise(() => {}));
+  renderMyWorkWithRequests();
+
+  expect(screen.getByRole('status')).toHaveTextContent(dictionaries.ru.myWork.loading);
+});
+
+it('shows the load error and retries My Work', { timeout: 30_000 }, async () => {
+  const userEventSetup = userEvent.setup();
+  let profileUnavailable = true;
+
+  installTransport(({ url }) => {
+    if (url === '/auth/me') {
+      return profileUnavailable ? { status: 503 } : { data: user };
+    }
+    if (url === '/workspaces') return { data: [workspace] };
+    if (url === `/workspaces/${workspace.id}/projects`) return { data: [project] };
+    if (url === `/workspaces/${workspace.id}/members`) return { data: members };
+    return { status: 404 };
+  });
+
+  renderMyWorkWithRequests();
+
+  expect(await screen.findByText(dictionaries.ru.myWork.errors.load)).toBeVisible();
+
+  profileUnavailable = false;
+  await userEventSetup.click(screen.getByRole('button', { name: dictionaries.ru.auth.retry }));
+
+  expect(await screen.findByText(dictionaries.ru.desk.mock.requirements.title)).toBeVisible();
 });

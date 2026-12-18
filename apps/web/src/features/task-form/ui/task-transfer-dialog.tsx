@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { useState } from 'react';
 
 import { useI18n } from '@/shared/i18n';
+import { useDialogFocusReturn } from '@/shared/lib';
 import { Button, Checkbox, IconButton, Select } from '@/shared/ui';
 
 export interface TaskTransferDialogProps {
@@ -25,6 +26,7 @@ export function TaskTransferDialog({
 }: TaskTransferDialogProps) {
   const { t } = useI18n();
   const copy = t.desk;
+  const dialogFocus = useDialogFocusReturn();
   const [targetProjectId, setTargetProjectId] = useState('');
   const [copyTask, setCopyTask] = useState(false);
   const targetProjects = projects.filter((project) => project.id !== currentProjectId);
@@ -40,7 +42,10 @@ export function TaskTransferDialog({
     <Modal.Root open={open} onOpenChange={onOpenChange}>
       <Modal.Portal>
         <Modal.Overlay className="fixed inset-0 z-[60] bg-foreground/40" />
-        <Modal.Content className="fixed top-1/2 left-1/2 z-[70] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-1/2 overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl sm:p-6">
+        <Modal.Content
+          {...dialogFocus}
+          className="fixed top-1/2 left-1/2 z-[70] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-1/2 overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl sm:p-6"
+        >
           <div className="flex items-start justify-between gap-4">
             <div>
               <Modal.Title className="font-display text-xl font-semibold tracking-tight">

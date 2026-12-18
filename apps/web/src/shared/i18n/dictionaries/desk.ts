@@ -1,6 +1,7 @@
 export const ruDesk = {
   board: {
     title: 'Доска задач',
+    loading: 'Загружаем доску',
     selectProject: 'Выберите проект',
     selectProjectHint: 'Нажмите на проект в списке слева, чтобы открыть его канбан-доску.',
     projectNotFound: 'Проект не найден',
@@ -40,6 +41,7 @@ export const ruDesk = {
   columnsSettings: {
     action: 'Настроить колонки',
     title: 'Колонки доски',
+    loading: 'Загружаем колонки',
     description: 'Переименуйте колонки, измените их порядок или добавьте новые.',
     columnName: 'Название колонки',
     newColumn: 'Новая колонка',
@@ -55,6 +57,7 @@ export const ruDesk = {
   },
   checklist: {
     title: 'Чеклист',
+    loading: 'Загружаем чеклист',
     newItem: 'Новый пункт',
     newItemPlaceholder: 'Что нужно сделать?',
     add: 'Добавить пункт',
@@ -164,6 +167,7 @@ export const ruDesk = {
 export const enDesk: typeof ruDesk = {
   board: {
     title: 'Task board',
+    loading: 'Loading board',
     selectProject: 'Select a project',
     selectProjectHint: 'Click a project in the list on the left to open its kanban board.',
     projectNotFound: 'Project not found',
@@ -203,6 +207,7 @@ export const enDesk: typeof ruDesk = {
   columnsSettings: {
     action: 'Configure columns',
     title: 'Board columns',
+    loading: 'Loading columns',
     description: 'Rename columns, change their order or add new ones.',
     columnName: 'Column name',
     newColumn: 'New column',
@@ -218,6 +223,7 @@ export const enDesk: typeof ruDesk = {
   },
   checklist: {
     title: 'Checklist',
+    loading: 'Loading checklist',
     newItem: 'New item',
     newItemPlaceholder: 'What needs to be done?',
     add: 'Add item',

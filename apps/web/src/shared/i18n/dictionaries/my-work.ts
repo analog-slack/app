@@ -1,10 +1,10 @@
 export const ruMyWork = {
   title: 'Моя работа',
-  description: 'Задачи, проверки и упоминания из всех доступных проектов.',
+  description: 'Задачи, ревью и упоминания из всех доступных проектов.',
   tabsLabel: 'Разделы «Моя работа»',
   tabs: {
     tasks: 'Задачи',
-    review: 'На проверке',
+    review: 'Ревью',
     mentions: 'Упоминания',
   },
   loading: 'Загружаем «Мою работу»',
@@ -14,8 +14,8 @@ export const ruMyWork = {
   empty: {
     tasks: 'Пока нет назначенных задач',
     tasksHint: 'Задачи, назначенные вам, появятся здесь.',
-    review: 'Нет задач на проверке',
-    reviewHint: 'Задачи, которые вы отправили на проверку, появятся здесь.',
+    review: 'Запросов на ревью пока нет',
+    reviewHint: 'Запросы на ревью из GitHub появятся здесь после подключения интеграции.',
     mentions: 'Упоминаний пока нет',
     mentionsHint: 'Упоминания появятся после подключения чата.',
   },
@@ -25,11 +25,11 @@ export const ruMyWork = {
 
 export const enMyWork: typeof ruMyWork = {
   title: 'My work',
-  description: 'Tasks, reviews and mentions from all projects you can access.',
+  description: 'Tasks, reviews and mentions from all your accessible projects.',
   tabsLabel: 'My work sections',
   tabs: {
     tasks: 'Tasks',
-    review: 'In review',
+    review: 'Reviews',
     mentions: 'Mentions',
   },
   loading: 'Loading My work',
@@ -39,8 +39,8 @@ export const enMyWork: typeof ruMyWork = {
   empty: {
     tasks: 'No assigned tasks yet',
     tasksHint: 'Tasks assigned to you will appear here.',
-    review: 'No tasks in review',
-    reviewHint: 'Tasks you sent for review will appear here.',
+    review: 'No review requests yet',
+    reviewHint: 'GitHub review requests will appear here once the integration is connected.',
     mentions: 'No mentions yet',
     mentionsHint: 'Mentions will appear after chat is connected.',
   },

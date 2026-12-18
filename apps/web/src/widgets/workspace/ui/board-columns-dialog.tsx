@@ -6,12 +6,16 @@ import { type SubmitEvent, useState } from 'react';
 
 import { getTaskColumnTitle, isDefaultTaskStatus, type TaskColumn } from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
-import { Button, IconButton, Input } from '@/shared/ui';
+import { useDialogFocusReturn } from '@/shared/lib';
+import { Button, IconButton, InlineError, Input, Skeleton } from '@/shared/ui';
 
 export interface BoardColumnsDialogProps {
   open: boolean;
   columns: TaskColumn[];
   taskCountByColumn: Record<string, number>;
+  loading?: boolean;
+  disabled?: boolean;
+  error?: string | null;
   onOpenChange: (open: boolean) => void;
   onSubmit: (columns: TaskColumn[]) => void;
 }
@@ -25,12 +29,17 @@ export function BoardColumnsDialog({
   open,
   columns,
   taskCountByColumn,
+  loading = false,
+  disabled = false,
+  error = null,
   onOpenChange,
   onSubmit,
 }: BoardColumnsDialogProps) {
   const { t, locale } = useI18n();
   const copy = t.desk;
   const settings = copy.columnsSettings;
+  const dialogFocus = useDialogFocusReturn();
+  const formDisabled = disabled || loading;
   const [draft, setDraft] = useState<ColumnDraft[]>(() =>
     columns.map((column) => ({
       id: column.id,
@@ -79,6 +88,7 @@ export function BoardColumnsDialog({
 
   function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (formDisabled) return;
     const normalized = draft.map((column) => ({ ...column, title: column.title.trim() }));
     if (normalized.some((column) => column.title.length === 0)) {
       setFormError(settings.emptyError);
@@ -110,6 +120,8 @@ export function BoardColumnsDialog({
       <Modal.Portal>
         <Modal.Overlay className="fixed inset-0 z-40 bg-foreground/40" />
         <Modal.Content
+          {...dialogFocus}
+          aria-busy={loading || undefined}
           aria-describedby="board-columns-description"
           className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-1/2 overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl sm:p-6"
         >
@@ -131,90 +143,99 @@ export function BoardColumnsDialog({
           </div>
 
           <form noValidate onSubmit={save} className="mt-5 space-y-4">
-            <ul className="space-y-2">
-              {draft.map((column, index) => {
-                const taskCount = taskCountByColumn[column.id] ?? 0;
-                return (
-                  <li key={column.id} className="flex items-center gap-2">
+            <fieldset disabled={formDisabled} className="space-y-4">
+              {loading ? (
+                <div role="status" aria-label={settings.loading} className="space-y-2">
+                  <Skeleton className="h-11" />
+                  <Skeleton className="h-11" />
+                  <Skeleton className="h-11" />
+                </div>
+              ) : (
+                <>
+                  <ul className="space-y-2">
+                    {draft.map((column, index) => {
+                      const taskCount = taskCountByColumn[column.id] ?? 0;
+                      return (
+                        <li key={column.id} className="flex items-center gap-2">
+                          <Input
+                            aria-label={`${settings.columnName}: ${column.title}`}
+                            value={column.title}
+                            maxLength={50}
+                            onChange={(value) => updateTitle(column.id, value)}
+                          />
+                          <IconButton
+                            icon={ArrowUp}
+                            size="sm"
+                            label={`${settings.moveUp}: ${column.title}`}
+                            disabled={index === 0}
+                            onClick={() => moveColumn(index, -1)}
+                          />
+                          <IconButton
+                            icon={ArrowDown}
+                            size="sm"
+                            label={`${settings.moveDown}: ${column.title}`}
+                            disabled={index === draft.length - 1}
+                            onClick={() => moveColumn(index, 1)}
+                          />
+                          <IconButton
+                            icon={Trash2}
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive hover:text-destructive"
+                            label={`${settings.remove}: ${column.title}`}
+                            disabled={taskCount > 0 || draft.length <= 1}
+                            onClick={() => removeColumn(column)}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {hasColumnsWithTasks && (
+                    <p className="text-sm text-muted-foreground">{settings.deleteHint}</p>
+                  )}
+
+                  {formError && <InlineError>{formError}</InlineError>}
+                  {error && <InlineError>{error}</InlineError>}
+
+                  <div
+                    className="flex gap-2"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+                        event.preventDefault();
+                        addColumn();
+                      }
+                    }}
+                  >
                     <Input
-                      aria-label={`${settings.columnName}: ${column.title}`}
-                      value={column.title}
+                      aria-label={settings.newColumn}
+                      placeholder={settings.newColumnPlaceholder}
+                      value={newColumn}
                       maxLength={50}
-                      onChange={(value) => updateTitle(column.id, value)}
+                      autoComplete="off"
+                      onChange={setNewColumn}
                     />
-                    <IconButton
-                      icon={ArrowUp}
-                      size="sm"
-                      label={`${settings.moveUp}: ${column.title}`}
-                      disabled={index === 0}
-                      onClick={() => moveColumn(index, -1)}
-                    />
-                    <IconButton
-                      icon={ArrowDown}
-                      size="sm"
-                      label={`${settings.moveDown}: ${column.title}`}
-                      disabled={index === draft.length - 1}
-                      onClick={() => moveColumn(index, 1)}
-                    />
-                    <IconButton
-                      icon={Trash2}
-                      size="sm"
-                      variant="ghost"
-                      className="text-destructive hover:text-destructive"
-                      label={`${settings.remove}: ${column.title}`}
-                      disabled={taskCount > 0 || draft.length <= 1}
-                      onClick={() => removeColumn(column)}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      icon={Plus}
+                      className="h-11 shrink-0"
+                      disabled={newColumn.trim().length === 0}
+                      onClick={addColumn}
+                    >
+                      {settings.add}
+                    </Button>
+                  </div>
+                </>
+              )}
 
-            {hasColumnsWithTasks && (
-              <p className="text-sm text-muted-foreground">{settings.deleteHint}</p>
-            )}
-
-            {formError && (
-              <p role="alert" className="text-sm text-destructive">
-                {formError}
-              </p>
-            )}
-
-            <div
-              className="flex gap-2"
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-                  event.preventDefault();
-                  addColumn();
-                }
-              }}
-            >
-              <Input
-                aria-label={settings.newColumn}
-                placeholder={settings.newColumnPlaceholder}
-                value={newColumn}
-                maxLength={50}
-                autoComplete="off"
-                onChange={setNewColumn}
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                icon={Plus}
-                className="h-11 shrink-0"
-                disabled={newColumn.trim().length === 0}
-                onClick={addColumn}
-              >
-                {settings.add}
-              </Button>
-            </div>
-
-            <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                {copy.actions.cancel}
-              </Button>
-              <Button type="submit">{copy.actions.save}</Button>
-            </div>
+              <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                  {copy.actions.cancel}
+                </Button>
+                <Button type="submit">{copy.actions.save}</Button>
+              </div>
+            </fieldset>
           </form>
         </Modal.Content>
       </Modal.Portal>

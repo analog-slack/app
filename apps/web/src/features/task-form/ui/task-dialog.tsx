@@ -15,6 +15,7 @@ import {
   type TaskStatus,
 } from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
+import { useDialogFocusReturn } from '@/shared/lib';
 import { Button, Checkbox, DateField, IconButton, Select, Textarea, TextField } from '@/shared/ui';
 
 import { createTaskSchema, type TaskFormValues } from '../model/schema';
@@ -46,6 +47,7 @@ export function TaskDialog({
 }: TaskDialogProps) {
   const { t } = useI18n();
   const copy = t.desk;
+  const dialogFocus = useDialogFocusReturn();
   const schema = useMemo(() => createTaskSchema(copy.validation), [copy.validation]);
   const {
     control,
@@ -95,6 +97,7 @@ export function TaskDialog({
       <Modal.Portal>
         <Modal.Overlay className="fixed inset-0 z-40 bg-foreground/40" />
         <Modal.Content
+          {...dialogFocus}
           aria-busy={isSubmitting}
           className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl -translate-1/2 overflow-y-auto rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl sm:p-6"
         >

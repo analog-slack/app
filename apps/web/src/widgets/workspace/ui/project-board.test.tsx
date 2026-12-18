@@ -349,6 +349,19 @@ it('adds, renames, reorders and removes board columns', { timeout: 30_000 }, asy
   expect(screen.queryByRole('region', { name: 'Тестирование' })).not.toBeInTheDocument();
 });
 
+it('returns focus to the task dialog opener', { timeout: 20_000 }, async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  const createTask = screen.getByRole('button', { name: copy.actions.createTask });
+  await user.click(createTask);
+  const dialog = await screen.findByRole('dialog', { name: copy.form.createTitle });
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(createTask).toHaveFocus());
+});
+
 it('moves or copies a task to another project', { timeout: 30_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();

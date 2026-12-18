@@ -3,6 +3,7 @@ import {
   getWorkspacesListMembersQueryKey,
   getWorkspacesListProjectsQueryKey,
   getWorkspacesListQueryKey,
+  initApiTransport,
   type AuthUserDto,
   type WorkspaceMemberDto,
   type WorkspaceProjectDto,
@@ -56,20 +57,44 @@ const members: WorkspaceMemberDto[] = [
   },
 ];
 
-function MyWorkFixture({ children }: { children: ReactNode }) {
+type MyWorkFixtureMode = 'ready' | 'loading' | 'error';
+
+function MyWorkFixture({
+  children,
+  mode = 'ready',
+  disabled = false,
+}: {
+  children: ReactNode;
+  mode?: MyWorkFixtureMode;
+  disabled?: boolean;
+}) {
   const [client] = useState(() => {
     const cache = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
     });
-    cache.setQueryData(getAuthProfileQueryKey(), user);
-    cache.setQueryData(getWorkspacesListQueryKey(), [workspace]);
-    cache.setQueryData(getWorkspacesListProjectsQueryKey(workspace.id), [project]);
-    cache.setQueryData(getWorkspacesListMembersQueryKey(workspace.id), members);
+    if (mode === 'ready') {
+      cache.setQueryData(getAuthProfileQueryKey(), user);
+      cache.setQueryData(getWorkspacesListQueryKey(), [workspace]);
+      cache.setQueryData(getWorkspacesListProjectsQueryKey(workspace.id), [project]);
+      cache.setQueryData(getWorkspacesListMembersQueryKey(workspace.id), members);
+    }
+    if (mode === 'loading') {
+      initApiTransport(() => new Promise<never>(() => {}));
+    }
+    if (mode === 'error') {
+      initApiTransport(async () => {
+        throw new Error('Unavailable');
+      });
+    }
     return cache;
   });
   return (
     <QueryClientProvider client={client}>
-      <I18nProvider initialLocale="ru">{children}</I18nProvider>
+      <I18nProvider initialLocale="ru">
+        <div inert={disabled || undefined} className={disabled ? 'opacity-50' : undefined}>
+          {children}
+        </div>
+      </I18nProvider>
     </QueryClientProvider>
   );
 }
@@ -77,16 +102,39 @@ function MyWorkFixture({ children }: { children: ReactNode }) {
 const meta = {
   component: MyWork,
   parameters: { nextjs: { appDirectory: true } },
-  decorators: [
-    (Story) => (
-      <MyWorkFixture>
-        <Story />
-      </MyWorkFixture>
-    ),
-  ],
 } satisfies Meta<typeof MyWork>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: Story = {
+  render: () => (
+    <MyWorkFixture>
+      <MyWork />
+    </MyWorkFixture>
+  ),
+};
+
+export const Loading: Story = {
+  render: () => (
+    <MyWorkFixture mode="loading">
+      <MyWork />
+    </MyWorkFixture>
+  ),
+};
+
+export const Disabled: Story = {
+  render: () => (
+    <MyWorkFixture disabled>
+      <MyWork />
+    </MyWorkFixture>
+  ),
+};
+
+export const WithError: Story = {
+  render: () => (
+    <MyWorkFixture mode="error">
+      <MyWork />
+    </MyWorkFixture>
+  ),
+};

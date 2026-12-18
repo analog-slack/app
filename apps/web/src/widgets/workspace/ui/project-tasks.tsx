@@ -2,6 +2,7 @@
 
 import { useWorkspacesListMembers, useWorkspacesListProjects } from '@packages/api';
 import { SquareKanban } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -17,10 +18,14 @@ import {
 import { useSessionProfile } from '@/features/auth';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
-import { Button, EmptyState } from '@/shared/ui';
+import { Button, EmptyState, Skeleton } from '@/shared/ui';
 
-import { ProjectBoard } from './project-board';
 import { WorkspaceQueryState } from './workspace-query-state';
+
+const ProjectBoard = dynamic(
+  () => import('./project-board').then((module) => module.ProjectBoard),
+  { ssr: false, loading: ProjectBoardSkeleton },
+);
 
 export interface ProjectTasksProps {
   workspaceId: string;
@@ -99,5 +104,28 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
         }))
       }
     />
+  );
+}
+
+function ProjectBoardSkeleton() {
+  const { t } = useI18n();
+  return (
+    <div role="status" className="space-y-3">
+      <span className="sr-only">{t.desk.board.loading}</span>
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="h-5 w-24" />
+      </div>
+      <Skeleton className="h-[72px]" />
+      <div className="grid grid-flow-col auto-cols-[minmax(12rem,1fr)] gap-3 overflow-hidden">
+        {[0, 1, 2, 3].map((item) => (
+          <div key={item} className="space-y-2 rounded-xl border border-border bg-muted/40 p-2">
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

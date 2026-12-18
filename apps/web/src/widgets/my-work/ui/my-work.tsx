@@ -14,8 +14,8 @@ import {
   AtSign,
   CalendarDays,
   CircleAlert,
+  GitPullRequest,
   ListChecks,
-  ListTodo,
   SquareKanban,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -102,8 +102,9 @@ export function MyWork() {
   const isLoading =
     profile.isPending ||
     workspacesQuery.isPending ||
-    projectQueries.some((query) => query.isPending) ||
-    memberQueries.some((query) => query.isPending);
+    (actor !== undefined &&
+      (projectQueries.some((query) => query.isPending) ||
+        memberQueries.some((query) => query.isPending)));
   const isError =
     profile.isError ||
     workspacesQuery.isError ||
@@ -130,7 +131,6 @@ export function MyWork() {
           );
         });
   const myTasks = sortEntries(entries.filter((entry) => entry.task.assigneeId === actor?.id));
-  const reviewTasks = myTasks.filter((entry) => entry.task.status === 'review');
 
   function retry() {
     void profile.refetch();
@@ -147,20 +147,20 @@ export function MyWork() {
         <p className="text-sm text-muted-foreground">{copy.description}</p>
       </header>
 
-      {isLoading ? (
-        <div role="status" className="space-y-3">
-          <span className="sr-only">{copy.loading}</span>
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-        </div>
-      ) : isError ? (
+      {isError ? (
         <ErrorState
           message={copy.errors.load}
           retryLabel={t.auth.retry}
           loading={isFetching}
           onRetry={retry}
         />
+      ) : isLoading ? (
+        <div role="status" className="space-y-3">
+          <span className="sr-only">{copy.loading}</span>
+          <Skeleton className="h-28" />
+          <Skeleton className="h-28" />
+          <Skeleton className="h-28" />
+        </div>
       ) : (
         <Tabs
           label={copy.tabsLabel}
@@ -182,16 +182,13 @@ export function MyWork() {
             {
               value: 'review',
               label: copy.tabs.review,
-              content:
-                reviewTasks.length > 0 ? (
-                  <WorkTaskList entries={reviewTasks} />
-                ) : (
-                  <EmptyState
-                    icon={ListTodo}
-                    title={copy.empty.review}
-                    description={copy.empty.reviewHint}
-                  />
-                ),
+              content: (
+                <EmptyState
+                  icon={GitPullRequest}
+                  title={copy.empty.review}
+                  description={copy.empty.reviewHint}
+                />
+              ),
             },
             {
               value: 'mentions',
