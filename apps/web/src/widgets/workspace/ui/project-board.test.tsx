@@ -290,6 +290,33 @@ it('supports task checklists and blocking', { timeout: 30_000 }, async () => {
   expect(within(card).getByText('Нет доступа к API')).toBeVisible();
 });
 
+it('attaches files to a task', { timeout: 30_000 }, async () => {
+  const user = userEvent.setup();
+  renderBoard();
+
+  await user.click(screen.getByRole('button', { name: copy.actions.createTask }));
+  const dialog = await screen.findByRole('dialog', { name: copy.form.createTitle });
+  await user.type(
+    within(dialog).getByRole('textbox', { name: copy.fields.title }),
+    'Задача с файлом',
+  );
+
+  const fileInput = dialog.querySelector('input[type="file"]');
+  if (!(fileInput instanceof HTMLInputElement)) throw new Error('File input not found');
+  await user.upload(fileInput, new File(['hello'], 'brief.pdf', { type: 'application/pdf' }));
+
+  expect(within(dialog).getByText('brief.pdf')).toBeVisible();
+  await user.click(within(dialog).getByRole('button', { name: copy.actions.save }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  const card = screen.getByRole('button', { name: /^Задача с файлом/ });
+  expect(within(card).getByText(copy.attachments.count(1))).toBeVisible();
+
+  await user.click(card);
+  const editDialog = await screen.findByRole('dialog', { name: copy.form.editTitle });
+  expect(within(editDialog).getByText('brief.pdf')).toBeVisible();
+});
+
 it('adds, renames, reorders and removes board columns', { timeout: 30_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();

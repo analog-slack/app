@@ -22,6 +22,7 @@ export {
   type DefaultTaskTag,
   type Task,
   type TaskAssignee,
+  type TaskAttachment,
   type TaskChecklistItem,
   type TaskColumn,
   type TaskPriority,

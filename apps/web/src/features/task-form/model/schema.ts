@@ -28,6 +28,14 @@ export function createTaskSchema(errors: Dictionary['desk']['validation']) {
           }),
         )
         .max(50, errors.checklistMax),
+      attachments: z.array(
+        z.object({
+          id: z.string().min(1),
+          name: z.string().min(1).max(255),
+          size: z.number().int().nonnegative(),
+          mimeType: z.string().min(1).max(255),
+        }),
+      ),
       isBlocked: z.boolean(),
       blockedReason: z.string().trim().max(500, errors.blockedReasonMax).nullable(),
     })

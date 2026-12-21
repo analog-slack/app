@@ -19,6 +19,9 @@ const task: Task = {
     { id: 'task-1-1', title: 'Сверстать компактный вид', done: true },
     { id: 'task-1-2', title: 'Сверстать полный вид', done: false },
   ],
+  attachments: [
+    { id: 'task-1-file', name: 'Макет.pdf', size: 2_500_000, mimeType: 'application/pdf' },
+  ],
   isBlocked: false,
   blockedReason: null,
 };

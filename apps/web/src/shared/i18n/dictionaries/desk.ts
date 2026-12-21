@@ -65,6 +65,15 @@ export const ruDesk = {
     empty: 'Пунктов пока нет',
     progress: (done: number, total: number) => `Чеклист: ${done}/${total}`,
   },
+  attachments: {
+    title: 'Файлы',
+    loading: 'Загружаем файлы',
+    add: 'Прикрепить файл',
+    remove: 'Удалить файл',
+    empty: 'Файлы не прикреплены',
+    file: 'Файл',
+    count: (count: number) => `Вложений: ${count}`,
+  },
   columns: {
     todo: 'Нужно сделать',
     inProgress: 'В работе',
@@ -230,6 +239,15 @@ export const enDesk: typeof ruDesk = {
     remove: 'Remove item',
     empty: 'No items yet',
     progress: (done: number, total: number) => `Checklist: ${done}/${total}`,
+  },
+  attachments: {
+    title: 'Files',
+    loading: 'Loading files',
+    add: 'Attach file',
+    remove: 'Remove file',
+    empty: 'No files attached',
+    file: 'File',
+    count: (count: number) => `Attachments: ${count}`,
   },
   columns: {
     todo: 'To do',

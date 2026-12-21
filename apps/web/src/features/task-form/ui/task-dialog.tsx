@@ -19,6 +19,7 @@ import { useDialogFocusReturn } from '@/shared/lib';
 import { Button, Checkbox, DateField, IconButton, Select, Textarea, TextField } from '@/shared/ui';
 
 import { createTaskSchema, type TaskFormValues } from '../model/schema';
+import { TaskAttachmentsField } from './task-attachments-field';
 import { TaskChecklistField } from './task-checklist-field';
 import { TaskTagsField } from './task-tags-field';
 
@@ -66,6 +67,7 @@ export function TaskDialog({
       dueDate: task?.dueDate ?? '',
       tagIds: task?.tagIds ?? [],
       checklist: task?.checklist ?? [],
+      attachments: task?.attachments ?? [],
       isBlocked: task?.isBlocked ?? false,
       blockedReason: task?.blockedReason ?? '',
     },
@@ -218,6 +220,13 @@ export function TaskDialog({
               name="checklist"
               render={({ field }) => (
                 <TaskChecklistField value={field.value} onChange={field.onChange} />
+              )}
+            />
+            <Controller
+              control={control}
+              name="attachments"
+              render={({ field }) => (
+                <TaskAttachmentsField value={field.value} onChange={field.onChange} />
               )}
             />
             <div className="grid gap-2">

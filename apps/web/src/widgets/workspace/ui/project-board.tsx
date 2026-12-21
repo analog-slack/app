@@ -31,6 +31,7 @@ import {
   LayoutGrid,
   List,
   ListChecks,
+  Paperclip,
   Plus,
   SearchX,
   Settings2,
@@ -844,6 +845,12 @@ function TaskCardContent({
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <ListChecks aria-hidden="true" className="size-3.5" />
             {copy.checklist.progress(checklistDone, checklistTotal)}
+          </span>
+        )}
+        {task.attachments.length > 0 && (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <Paperclip aria-hidden="true" className="size-3.5" />
+            {copy.attachments.count(task.attachments.length)}
           </span>
         )}
       </span>

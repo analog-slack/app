@@ -30,6 +30,13 @@ export interface TaskChecklistItem {
   done: boolean;
 }
 
+export interface TaskAttachment {
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -40,6 +47,7 @@ export interface Task {
   dueDate: string | null;
   tagIds: TaskTag[];
   checklist: TaskChecklistItem[];
+  attachments: TaskAttachment[];
   isBlocked: boolean;
   blockedReason: string | null;
 }

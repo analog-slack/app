@@ -13,6 +13,7 @@ function createTask(id: string, status: Task['status']): Task {
     dueDate: null,
     tagIds: [],
     checklist: [],
+    attachments: [],
     isBlocked: false,
     blockedReason: null,
   };
