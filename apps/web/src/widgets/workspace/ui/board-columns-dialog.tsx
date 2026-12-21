@@ -6,7 +6,7 @@ import { type SubmitEvent, useState } from 'react';
 
 import { getTaskColumnTitle, isDefaultTaskStatus, type TaskColumn } from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
-import { useDialogFocusReturn } from '@/shared/lib';
+import { createId, useDialogFocusReturn } from '@/shared/lib';
 import { Button, IconButton, InlineError, Input, Skeleton } from '@/shared/ui';
 
 export interface BoardColumnsDialogProps {
@@ -81,7 +81,7 @@ export function BoardColumnsDialog({
   function addColumn() {
     const title = newColumn.trim();
     if (!title) return;
-    setDraft((current) => [...current, { id: `custom-${crypto.randomUUID()}`, title }]);
+    setDraft((current) => [...current, { id: `custom-${createId()}`, title }]);
     setNewColumn('');
     setFormError(null);
   }

@@ -64,6 +64,7 @@ import {
 import { TaskDialog, TaskTransferDialog, type TaskFormValues } from '@/features/task-form';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/shared/i18n';
+import { createId } from '@/shared/lib';
 import {
   Avatar,
   Badge,
@@ -296,7 +297,7 @@ export function ProjectBoard({
       );
       return;
     }
-    const id = crypto.randomUUID();
+    const id = createId();
     onUpdateTasks((current) => [...current, { id, ...values }]);
   }
 

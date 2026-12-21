@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import type { TaskChecklistItem } from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
+import { createId } from '@/shared/lib';
 import { Button, Checkbox, IconButton, InlineError, Input, Skeleton } from '@/shared/ui';
 
 export interface TaskChecklistFieldProps {
@@ -29,7 +30,7 @@ export function TaskChecklistField({
   function addItem() {
     const title = newItem.trim();
     if (!title) return;
-    onChange([...value, { id: crypto.randomUUID(), title, done: false }]);
+    onChange([...value, { id: createId(), title, done: false }]);
     setNewItem('');
   }
 

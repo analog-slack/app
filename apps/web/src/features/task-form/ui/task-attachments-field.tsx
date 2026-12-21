@@ -6,7 +6,7 @@ import { type ChangeEvent, type DragEvent, useRef, useState } from 'react';
 import type { TaskAttachment } from '@/entities/task';
 import { cn } from '@/lib/utils';
 import { type Locale, useI18n } from '@/shared/i18n';
-import { formatFileSize } from '@/shared/lib';
+import { createId, formatFileSize } from '@/shared/lib';
 import { Attachment, Button, IconButton, InlineError, Skeleton } from '@/shared/ui';
 
 export interface TaskAttachmentsFieldProps {
@@ -43,7 +43,7 @@ export function TaskAttachmentsField({
     onChange([
       ...value,
       ...files.map((file) => ({
-        id: crypto.randomUUID(),
+        id: createId(),
         name: file.name,
         size: file.size,
         mimeType: file.type || 'application/octet-stream',
