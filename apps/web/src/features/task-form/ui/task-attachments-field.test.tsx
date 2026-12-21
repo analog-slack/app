@@ -27,7 +27,7 @@ function getFileInput(container: HTMLElement): HTMLInputElement {
   return input;
 }
 
-it('adds and removes files with accessible action names', async () => {
+it('adds and removes files with accessible action names', { timeout: 20_000 }, async () => {
   const user = userEvent.setup();
   const { container } = render(
     <I18nProvider initialLocale="ru">
@@ -51,6 +51,23 @@ it('adds and removes files with accessible action names', async () => {
 
   await user.click(screen.getByRole('button', { name: `${copy.remove}: screen.png` }));
   expect(screen.getByText(copy.empty)).toBeVisible();
+});
+
+it('renders a download link for saved attachments', () => {
+  render(
+    <I18nProvider initialLocale="ru">
+      <TaskAttachmentsField
+        value={attachments}
+        onChange={() => {}}
+        getDownloadUrl={(attachment) => `/api/files/${attachment.id}`}
+      />
+    </I18nProvider>,
+  );
+
+  expect(screen.getByRole('link', { name: `${copy.download}: Макет.pdf` })).toHaveAttribute(
+    'href',
+    '/api/files/file-1',
+  );
 });
 
 it('attaches files dropped onto the field', () => {

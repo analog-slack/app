@@ -1,14 +1,4 @@
-import {
-  getAuthProfileQueryKey,
-  getWorkspacesListMembersQueryKey,
-  getWorkspacesListProjectsQueryKey,
-  getWorkspacesListQueryKey,
-  initApiTransport,
-  type AuthUserDto,
-  type WorkspaceMemberDto,
-  type WorkspaceProjectDto,
-  type WorkspaceSummaryDto,
-} from '@packages/api';
+import { getMyWorkListQueryKey, initApiTransport, type MyWorkTaskDto } from '@packages/api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -23,44 +13,67 @@ import { MyWork } from './my-work';
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
-const user: AuthUserDto = {
-  id: 'member-ada',
-  username: 'Ada Lovelace',
-  email: 'ada@example.test',
-  avatarUrl: null,
-};
-const workspace: WorkspaceSummaryDto = {
+const workspace = {
   id: 'workspace-design',
   name: 'Design Studio',
   slug: 'design',
-  role: 'owner',
-  memberCount: 2,
-  projectCount: 1,
-  ownerId: user.id,
-  createdAt: null,
 };
-const project: WorkspaceProjectDto = {
+const project = {
   id: 'project-web',
-  workspaceId: workspace.id,
   name: 'Web',
-  description: null,
-  createdAt: null,
 };
-const members: WorkspaceMemberDto[] = [
-  {
-    userId: user.id,
-    username: user.username,
-    role: 'owner',
-    avatarUrl: null,
-    joinedAt: null,
-  },
-  {
-    userId: 'member-sam',
-    username: 'Sam Lee',
-    role: 'member',
-    avatarUrl: null,
-    joinedAt: null,
-  },
+const creator = {
+  id: 'member-ada',
+  username: 'Ada Lovelace',
+  avatarUrl: null,
+};
+const status = {
+  id: 'status-in-progress',
+  key: 'inProgress',
+  name: 'В работе',
+};
+
+function makeTask(overrides: Partial<MyWorkTaskDto>): MyWorkTaskDto {
+  return {
+    id: 'task-1',
+    projectId: project.id,
+    statusId: status.id,
+    title: dictionaries.ru.desk.mock.requirements.title,
+    description: null,
+    priority: 'high',
+    dueDate: '2026-12-22',
+    position: 0,
+    isBlocked: false,
+    blockedReason: null,
+    createdBy: creator.id,
+    assigneeId: null,
+    assignee: null,
+    creator,
+    tags: [],
+    checklist: [],
+    attachments: [],
+    createdAt: null,
+    updatedAt: null,
+    status,
+    workspace,
+    project,
+    ...overrides,
+  };
+}
+
+const tasks: MyWorkTaskDto[] = [
+  makeTask({}),
+  makeTask({
+    id: 'task-2',
+    title: dictionaries.ru.desk.mock.cardLayout.title,
+    status: { id: 'status-review', key: 'review', name: 'На проверке' },
+    dueDate: '2026-12-23',
+  }),
+  makeTask({
+    id: 'task-3',
+    title: dictionaries.ru.desk.mock.taskForm.title,
+    dueDate: null,
+  }),
 ];
 
 function renderWithClient(client: QueryClient) {
@@ -73,22 +86,11 @@ function renderWithClient(client: QueryClient) {
   );
 }
 
-function renderMyWork({
-  projects = [project],
-  workspaces = [workspace],
-}: {
-  projects?: WorkspaceProjectDto[];
-  workspaces?: WorkspaceSummaryDto[];
-} = {}) {
+function renderMyWork({ items = tasks }: { items?: MyWorkTaskDto[] } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
   });
-  client.setQueryData(getAuthProfileQueryKey(), user);
-  client.setQueryData(getWorkspacesListQueryKey(), workspaces);
-  for (const item of workspaces) {
-    client.setQueryData(getWorkspacesListProjectsQueryKey(item.id), projects);
-    client.setQueryData(getWorkspacesListMembersQueryKey(item.id), members);
-  }
+  client.setQueryData(getMyWorkListQueryKey(), items);
   return renderWithClient(client);
 }
 
@@ -113,42 +115,33 @@ function installTransport(
   initApiTransport(async (config) => (await client.request(config)).data);
 }
 
-it(
-  'shows tasks assigned to the current user and opens them from the board',
-  { timeout: 30_000 },
-  async () => {
-    const userEventSetup = userEvent.setup();
-    renderMyWork();
+it('shows tasks from My Work and opens them from the board', { timeout: 30_000 }, async () => {
+  const userEventSetup = userEvent.setup();
+  renderMyWork();
 
-    expect(await screen.findByRole('heading', { name: 'Моя работа' })).toBeInTheDocument();
-    expect(screen.getByText(dictionaries.ru.desk.mock.requirements.title)).toBeVisible();
-    expect(screen.getByText(dictionaries.ru.desk.mock.cardLayout.title)).toBeVisible();
-    expect(screen.getByText(dictionaries.ru.desk.mock.taskForm.title)).toBeVisible();
-    expect(
-      screen.queryByText(dictionaries.ru.desk.mock.notifications.title),
-    ).not.toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Моя работа' })).toBeInTheDocument();
+  expect(screen.getByText(dictionaries.ru.desk.mock.requirements.title)).toBeVisible();
+  expect(screen.getByText(dictionaries.ru.desk.mock.cardLayout.title)).toBeVisible();
+  expect(screen.getByText(dictionaries.ru.desk.mock.taskForm.title)).toBeVisible();
 
-    const openTask = screen.getByRole('link', {
-      name: `Открыть задачу: ${dictionaries.ru.desk.mock.requirements.title}`,
-    });
-    expect(openTask).toHaveAttribute(
-      'href',
-      `${ROUTES.PROJECT_TASKS(workspace.id, project.id)}?task=mock-requirements`,
-    );
+  const openTask = screen.getByRole('link', {
+    name: `Открыть задачу: ${dictionaries.ru.desk.mock.requirements.title}`,
+  });
+  expect(openTask).toHaveAttribute(
+    'href',
+    `${ROUTES.PROJECT_TASKS(workspace.id, project.id)}?task=task-1`,
+  );
 
-    await userEventSetup.click(
-      screen.getByRole('tab', { name: dictionaries.ru.myWork.tabs.review }),
-    );
-    expect(screen.getByText(dictionaries.ru.myWork.empty.review)).toBeVisible();
-    expect(screen.getByText(dictionaries.ru.myWork.empty.reviewHint)).toBeVisible();
-    expect(screen.queryByText(dictionaries.ru.desk.mock.taskForm.title)).not.toBeInTheDocument();
+  await userEventSetup.click(screen.getByRole('tab', { name: dictionaries.ru.myWork.tabs.review }));
+  expect(screen.getByText(dictionaries.ru.myWork.empty.review)).toBeVisible();
+  expect(screen.getByText(dictionaries.ru.myWork.empty.reviewHint)).toBeVisible();
+  expect(screen.queryByText(dictionaries.ru.desk.mock.taskForm.title)).not.toBeInTheDocument();
 
-    await userEventSetup.click(
-      screen.getByRole('tab', { name: dictionaries.ru.myWork.tabs.mentions }),
-    );
-    expect(screen.getByText(dictionaries.ru.myWork.empty.mentions)).toBeVisible();
-  },
-);
+  await userEventSetup.click(
+    screen.getByRole('tab', { name: dictionaries.ru.myWork.tabs.mentions }),
+  );
+  expect(screen.getByText(dictionaries.ru.myWork.empty.mentions)).toBeVisible();
+});
 
 it('switches My Work tabs with the keyboard', { timeout: 20_000 }, async () => {
   const userEventSetup = userEvent.setup();
@@ -165,8 +158,8 @@ it('switches My Work tabs with the keyboard', { timeout: 20_000 }, async () => {
   expect(screen.getByText(dictionaries.ru.myWork.empty.review)).toBeVisible();
 });
 
-it('shows an empty state when the user has no projects', { timeout: 20_000 }, async () => {
-  renderMyWork({ projects: [] });
+it('shows an empty state when the user has no assigned tasks', { timeout: 20_000 }, async () => {
+  renderMyWork({ items: [] });
 
   expect(await screen.findByText(dictionaries.ru.myWork.empty.tasks)).toBeVisible();
 });
@@ -180,15 +173,12 @@ it('shows a loader while My Work is loading', { timeout: 20_000 }, () => {
 
 it('shows the load error and retries My Work', { timeout: 30_000 }, async () => {
   const userEventSetup = userEvent.setup();
-  let profileUnavailable = true;
+  let unavailable = true;
 
   installTransport(({ url }) => {
-    if (url === '/auth/me') {
-      return profileUnavailable ? { status: 503 } : { data: user };
+    if (url === '/my-work/tasks') {
+      return unavailable ? { status: 503 } : { data: tasks };
     }
-    if (url === '/workspaces') return { data: [workspace] };
-    if (url === `/workspaces/${workspace.id}/projects`) return { data: [project] };
-    if (url === `/workspaces/${workspace.id}/members`) return { data: members };
     return { status: 404 };
   });
 
@@ -196,7 +186,7 @@ it('shows the load error and retries My Work', { timeout: 30_000 }, async () => 
 
   expect(await screen.findByText(dictionaries.ru.myWork.errors.load)).toBeVisible();
 
-  profileUnavailable = false;
+  unavailable = false;
   await userEventSetup.click(screen.getByRole('button', { name: dictionaries.ru.auth.retry }));
 
   expect(await screen.findByText(dictionaries.ru.desk.mock.requirements.title)).toBeVisible();

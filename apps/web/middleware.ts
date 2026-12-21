@@ -7,7 +7,7 @@ export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   if (
-    ['/api/auth', '/api/workspaces'].some(
+    ['/api/auth', '/api/workspaces', '/api/my-work'].some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     )
   ) {
@@ -29,5 +29,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/profile/:path*', '/api/auth/:path*', '/api/workspaces/:path*'],
+  matcher: ['/profile/:path*', '/api/auth/:path*', '/api/workspaces/:path*', '/api/my-work/:path*'],
 };

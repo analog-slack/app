@@ -1,4 +1,4 @@
-import { authLogout, authProfile } from '@packages/api';
+import { authLogout, authProfile, myWorkList } from '@packages/api';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -44,6 +44,16 @@ describe('API authentication', () => {
 
     await expect(Promise.all([authProfile(), authProfile()])).resolves.toEqual([profile, profile]);
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes My Work requests through the same-origin API proxy', async () => {
+    apiClient.defaults.adapter = async (config) => {
+      expect(config.baseURL).toBe('/api');
+      expect(config.url).toBe('/my-work/tasks');
+      return response(config, 200, []);
+    };
+
+    await expect(myWorkList()).resolves.toEqual([]);
   });
 
   it('waits for an in-flight cookie refresh before sending logout', async () => {

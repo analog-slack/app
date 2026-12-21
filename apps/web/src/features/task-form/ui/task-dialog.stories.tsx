@@ -1,7 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { within } from 'storybook/test';
 
-import { createDefaultColumns, type Task, type TaskAssignee } from '@/entities/task';
+import {
+  createDefaultColumns,
+  createDefaultTaskTags,
+  type Task,
+  type TaskAssignee,
+} from '@/entities/task';
 import { I18nProvider } from '@/shared/i18n';
 
 import { TaskDialog } from './task-dialog';
@@ -43,11 +48,11 @@ const meta = {
   args: {
     open: true,
     assignees,
-    availableTags: ['design', 'frontend', 'backend', 'research'],
+    availableTags: createDefaultTaskTags(),
     columns: createDefaultColumns(),
     onOpenChange: () => {},
     onSubmit: async () => {},
-    onRequestTransfer: () => {},
+    onCreateTag: async (name) => ({ id: name, key: null, name }),
   },
 } satisfies Meta<typeof TaskDialog>;
 

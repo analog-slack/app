@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as Modal from '@radix-ui/react-dialog';
-import { ArrowRightLeft, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { type SubmitEvent, useMemo } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
@@ -13,6 +13,7 @@ import {
   type TaskAssignee,
   type TaskColumn,
   type TaskStatus,
+  type TaskTagOption,
 } from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
 import { useDialogFocusReturn } from '@/shared/lib';
@@ -27,12 +28,13 @@ export interface TaskDialogProps {
   open: boolean;
   task?: Task;
   assignees: TaskAssignee[];
-  availableTags: string[];
+  availableTags: TaskTagOption[];
   columns: TaskColumn[];
   defaultStatus?: TaskStatus;
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
-  onRequestTransfer?: (task: Task) => void;
+  onCreateTag: (name: string) => Promise<TaskTagOption>;
+  getAttachmentUrl?: (taskId: string, attachmentId: string) => string;
 }
 
 export function TaskDialog({
@@ -44,7 +46,8 @@ export function TaskDialog({
   defaultStatus = columns[0]?.id ?? 'todo',
   onOpenChange,
   onSubmit,
-  onRequestTransfer,
+  onCreateTag,
+  getAttachmentUrl,
 }: TaskDialogProps) {
   const { t } = useI18n();
   const copy = t.desk;
@@ -212,6 +215,7 @@ export function TaskDialog({
                   availableTags={availableTags}
                   value={field.value}
                   onChange={field.onChange}
+                  onCreateTag={onCreateTag}
                 />
               )}
             />
@@ -226,7 +230,15 @@ export function TaskDialog({
               control={control}
               name="attachments"
               render={({ field }) => (
-                <TaskAttachmentsField value={field.value} onChange={field.onChange} />
+                <TaskAttachmentsField
+                  value={field.value}
+                  onChange={field.onChange}
+                  getDownloadUrl={
+                    task && getAttachmentUrl
+                      ? (attachment) => getAttachmentUrl(task.id, attachment.id)
+                      : undefined
+                  }
+                />
               )}
             />
             <div className="grid gap-2">
@@ -260,19 +272,6 @@ export function TaskDialog({
                 />
               )}
             </div>
-
-            {task && onRequestTransfer && (
-              <div className="border-t border-border pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  icon={ArrowRightLeft}
-                  onClick={() => onRequestTransfer(task)}
-                >
-                  {copy.actions.transferTask}
-                </Button>
-              </div>
-            )}
 
             {errors.root?.message && (
               <p role="alert" className="text-sm text-destructive">

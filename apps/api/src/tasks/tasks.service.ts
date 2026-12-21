@@ -55,6 +55,7 @@ type TaskRecord = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
 
 const myWorkInclude = {
   ...taskInclude,
+  status: { select: { id: true, key: true, name: true } },
   project: {
     select: {
       id: true,
@@ -144,6 +145,7 @@ function taskDto(task: TaskRecord): TaskDto {
 function myWorkTaskDto(task: MyWorkRecord): MyWorkTaskDto {
   return {
     ...taskDto(task),
+    status: task.status,
     workspace: task.project.workspace,
     project: { id: task.project.id, name: task.project.name },
   };

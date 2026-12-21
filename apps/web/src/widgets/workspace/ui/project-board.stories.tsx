@@ -1,15 +1,19 @@
-import type { WorkspaceProjectDto } from '@packages/api';
+import type { BoardColumnInputDto, WorkspaceProjectDto } from '@packages/api';
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { within } from 'storybook/test';
 import { useState } from 'react';
 
 import {
   createDefaultColumns,
+  createDefaultTaskTags,
   createMockTasks,
   type Task,
   type TaskAssignee,
   type TaskColumn,
+  type TaskTagOption,
 } from '@/entities/task';
+import type { TaskFormValues } from '@/features/task-form';
+import { createId } from '@/shared/lib';
 import { dictionaries, I18nProvider } from '@/shared/i18n';
 
 import { ProjectBoard, type ProjectBoardProps } from './project-board';
@@ -25,31 +29,57 @@ const assignees: TaskAssignee[] = [
   { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },
   { id: 'member-sam', username: 'Sam Lee', avatarUrl: null },
 ];
-const projects: WorkspaceProjectDto[] = [
-  project,
-  {
-    id: 'project-mobile',
-    workspaceId: project.workspaceId,
-    name: 'Mobile',
-    description: null,
-    createdAt: null,
-  },
-];
 
 function StatefulBoard({
   tasks: initialTasks,
   columns: initialColumns,
+  tags: initialTags,
   ...props
 }: ProjectBoardProps) {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [columns, setColumns] = useState<TaskColumn[]>(initialColumns);
+  const [tags, setTags] = useState<TaskTagOption[]>(initialTags);
+  const [version, setVersion] = useState(1);
+
+  async function saveTask(values: TaskFormValues, task?: Task) {
+    if (task) {
+      setTasks((current) =>
+        current.map((item) => (item.id === task.id ? { ...item, ...values } : item)),
+      );
+    } else {
+      setTasks((current) => [...current, { id: createId(), ...values }]);
+    }
+    setVersion((current) => current + 1);
+  }
+
+  async function saveColumns(nextColumns: BoardColumnInputDto[]) {
+    setColumns((current) =>
+      nextColumns.map((column) => ({
+        id: column.id ?? createId(),
+        title: column.title,
+        key: current.find((item) => item.id === column.id)?.key ?? null,
+      })),
+    );
+    setVersion((current) => current + 1);
+  }
+
   return (
     <ProjectBoard
       {...props}
       tasks={tasks}
       columns={columns}
-      onUpdateTasks={(update) => setTasks(update)}
-      onUpdateColumns={(update) => setColumns(update)}
+      tags={tags}
+      boardVersion={version}
+      onSaveTask={saveTask}
+      onMoveTask={async () => {
+        setVersion((current) => current + 1);
+      }}
+      onSaveColumns={saveColumns}
+      onCreateTag={async (name) => {
+        const tag: TaskTagOption = { id: createId(), key: null, name };
+        setTags((current) => [...current, tag]);
+        return tag;
+      }}
     />
   );
 }
@@ -66,12 +96,15 @@ const meta = {
   ],
   args: {
     project,
-    projects,
     tasks: [],
     columns: createDefaultColumns(),
+    tags: createDefaultTaskTags(),
     assignees,
-    onUpdateTasks: () => {},
-    onUpdateColumns: () => {},
+    boardVersion: 1,
+    onSaveTask: async () => {},
+    onMoveTask: async () => {},
+    onSaveColumns: async () => {},
+    onCreateTag: async (name) => ({ id: name, key: null, name }),
   },
 } satisfies Meta<typeof ProjectBoard>;
 

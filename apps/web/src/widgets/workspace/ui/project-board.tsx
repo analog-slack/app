@@ -22,7 +22,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { WorkspaceProjectDto } from '@packages/api';
+import type { BoardColumnInputDto, WorkspaceProjectDto } from '@packages/api';
 import {
   CalendarDays,
   Check,
@@ -43,10 +43,10 @@ import { useId, useState, type ReactNode } from 'react';
 
 import {
   DUE_DATE_FILTERS,
+  getTaskColumnDefaultStatus,
   getTaskColumnTitle,
   getTaskTagLabel,
   getTodayDate,
-  isDefaultTaskStatus,
   matchesDueDateFilters,
   moveTask,
   TASK_PRIORITIES,
@@ -60,11 +60,11 @@ import {
   type TaskPriority,
   type TaskStatus,
   type TaskTag,
+  type TaskTagOption,
 } from '@/entities/task';
-import { TaskDialog, TaskTransferDialog, type TaskFormValues } from '@/features/task-form';
+import { TaskDialog, type TaskFormValues } from '@/features/task-form';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/shared/i18n';
-import { createId } from '@/shared/lib';
 import {
   Avatar,
   Badge,
@@ -72,6 +72,7 @@ import {
   DragHandle,
   DropdownMenu,
   EmptyState,
+  InlineError,
   SearchField,
 } from '@/shared/ui';
 
@@ -113,30 +114,31 @@ const STATUS_DOT: Record<DefaultTaskStatus, string> = {
   done: 'bg-emerald-500',
 };
 
-function getStatusBadgeStyle(status: TaskStatus): string {
-  return isDefaultTaskStatus(status)
-    ? STATUS_BADGE[status]
-    : 'bg-secondary text-secondary-foreground';
+function getStatusBadgeStyle(column: TaskColumn): string {
+  const status = getTaskColumnDefaultStatus(column);
+  return status ? STATUS_BADGE[status] : 'bg-secondary text-secondary-foreground';
 }
 
-function getStatusDotStyle(status: TaskStatus): string {
-  return isDefaultTaskStatus(status) ? STATUS_DOT[status] : 'bg-muted-foreground/60';
+function getStatusDotStyle(column: TaskColumn): string {
+  const status = getTaskColumnDefaultStatus(column);
+  return status ? STATUS_DOT[status] : 'bg-muted-foreground/60';
 }
 
 type DialogState = { kind: 'create'; status: TaskStatus } | { kind: 'edit'; task: Task };
 type BoardView = 'compact' | 'full';
 
-function getDefaultTag(tag: string): DefaultTaskTag | undefined {
-  return TASK_TAGS.find((item) => item === tag);
+function getDefaultTag(tag: string, tags: readonly TaskTagOption[]): DefaultTaskTag | undefined {
+  const key = tags.find((item) => item.id === tag)?.key;
+  return key ? TASK_TAGS.find((item) => item === key) : undefined;
 }
 
-function getTagStyle(tag: TaskTag): string {
-  const defaultTag = getDefaultTag(tag);
+function getTagStyle(tag: TaskTag, tags: readonly TaskTagOption[]): string {
+  const defaultTag = getDefaultTag(tag, tags);
   return defaultTag ? TAG_STYLE[defaultTag] : 'bg-secondary text-secondary-foreground';
 }
 
-function getTagDotStyle(tag: TaskTag): string {
-  const defaultTag = getDefaultTag(tag);
+function getTagDotStyle(tag: TaskTag, tags: readonly TaskTagOption[]): string {
+  const defaultTag = getDefaultTag(tag, tags);
   return defaultTag ? TAG_DOT[defaultTag] : 'bg-muted-foreground/60';
 }
 
@@ -154,24 +156,37 @@ function getTaskColumn(tasks: Task[], id: string, columns: TaskColumn[]): TaskSt
 
 export interface ProjectBoardProps {
   project: WorkspaceProjectDto;
-  projects: WorkspaceProjectDto[];
   tasks: Task[];
   columns: TaskColumn[];
+  tags: TaskTagOption[];
   assignees: TaskAssignee[];
+  boardVersion: number;
   initialTaskId?: string | null;
-  onUpdateTasks: (update: (tasks: Task[]) => Task[]) => void;
-  onUpdateColumns: (update: (columns: TaskColumn[]) => TaskColumn[]) => void;
+  onSaveTask: (values: TaskFormValues, task?: Task) => Promise<void>;
+  onMoveTask: (move: {
+    taskId: string;
+    statusId: string;
+    position: number;
+    expectedVersion: number;
+  }) => Promise<void>;
+  onSaveColumns: (columns: BoardColumnInputDto[]) => Promise<void>;
+  onCreateTag: (name: string) => Promise<TaskTagOption>;
+  getAttachmentUrl?: (taskId: string, attachmentId: string) => string;
 }
 
 export function ProjectBoard({
   project,
-  projects,
   tasks,
   columns,
+  tags,
   assignees,
+  boardVersion,
   initialTaskId,
-  onUpdateTasks,
-  onUpdateColumns,
+  onSaveTask,
+  onMoveTask,
+  onSaveColumns,
+  onCreateTag,
+  getAttachmentUrl,
 }: ProjectBoardProps) {
   const { t, locale } = useI18n();
   const copy = t.desk;
@@ -181,8 +196,10 @@ export function ProjectBoard({
     const task = tasks.find((item) => item.id === initialTaskId);
     return task ? { kind: 'edit', task } : null;
   });
-  const [transferTask, setTransferTask] = useState<Task | null>(null);
   const [columnsDialogOpen, setColumnsDialogOpen] = useState(false);
+  const [columnsSaving, setColumnsSaving] = useState(false);
+  const [columnsError, setColumnsError] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
   const [view, setView] = useState<BoardView>('full');
   const [search, setSearch] = useState('');
   const [assigneeFilters, setAssigneeFilters] = useState<string[]>([]);
@@ -196,9 +213,6 @@ export function ProjectBoard({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const assigneeById = new Map(assignees.map((assignee) => [assignee.id, assignee]));
-  const availableTags = Array.from(
-    new Set<string>([...TASK_TAGS, ...tasks.flatMap((task) => task.tagIds)]),
-  );
   const searchNeedle = search.trim().toLocaleLowerCase(locale);
   const today = getTodayDate();
   const hasActiveFilters =
@@ -290,27 +304,10 @@ export function ProjectBoard({
   }
 
   async function saveTask(values: TaskFormValues) {
-    if (dialog?.kind === 'edit') {
-      const taskId = dialog.task.id;
-      onUpdateTasks((current) =>
-        current.map((task) => (task.id === taskId ? { ...task, ...values } : task)),
-      );
-      return;
-    }
-    const id = createId();
-    onUpdateTasks((current) => [...current, { id, ...values }]);
+    await onSaveTask(values, dialog?.kind === 'edit' ? dialog.task : undefined);
   }
 
-  function handleTransfer(values: { targetProjectId: string; copy: boolean }) {
-    if (!transferTask) return;
-    if (!values.copy) {
-      onUpdateTasks((current) => current.filter((task) => task.id !== transferTask.id));
-    }
-    setTransferTask(null);
-    setDialog(null);
-  }
-
-  function handleDragEnd(event: DragEndEvent) {
+  async function handleDragEnd(event: DragEndEvent) {
     setActiveTaskId(null);
     setOverColumn(null);
 
@@ -320,15 +317,30 @@ export function ProjectBoard({
 
     const activeRect = active.rect.current.translated;
     const afterDrop = Boolean(activeRect && activeRect.top > over.rect.top + over.rect.height / 2);
-    onUpdateTasks((current) =>
-      moveTask(
-        current,
-        String(active.id),
-        String(over.id),
-        afterDrop,
-        columns.map((column) => column.id),
-      ),
+    const nextTasks = moveTask(
+      tasks,
+      String(active.id),
+      String(over.id),
+      afterDrop,
+      columns.map((column) => column.id),
     );
+    const taskId = String(active.id);
+    const movedTask = nextTasks.find((task) => task.id === taskId);
+    if (!movedTask) return;
+    const position = nextTasks
+      .filter((task) => task.status === movedTask.status)
+      .findIndex((task) => task.id === movedTask.id);
+    try {
+      await onMoveTask({
+        taskId,
+        statusId: movedTask.status,
+        position,
+        expectedVersion: boardVersion,
+      });
+      setMoveError(null);
+    } catch {
+      setMoveError(copy.errors.move);
+    }
   }
 
   const assigneeFilterItems: {
@@ -362,16 +374,19 @@ export function ProjectBoard({
     ),
   });
 
-  const tagFilterItems = availableTags.map((tag) => ({
-    value: tag,
+  const tagFilterItems = tags.map((tag) => ({
+    value: tag.id,
     keepOpen: true,
     label: (
       <span className="flex flex-1 items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-2">
-          <span aria-hidden="true" className={cn('size-2.5 rounded-full', getTagDotStyle(tag))} />
-          <span className="truncate">{getTaskTagLabel(tag, copy)}</span>
+          <span
+            aria-hidden="true"
+            className={cn('size-2.5 rounded-full', getTagDotStyle(tag.id, tags))}
+          />
+          <span className="truncate">{getTaskTagLabel(tag.id, copy, tags)}</span>
         </span>
-        {tagFilters.includes(tag) && <Check aria-hidden="true" className="size-4 shrink-0" />}
+        {tagFilters.includes(tag.id) && <Check aria-hidden="true" className="size-4 shrink-0" />}
       </span>
     ),
   }));
@@ -446,7 +461,14 @@ export function ProjectBoard({
                 {copy.view.full}
               </Button>
             </div>
-            <Button variant="outline" icon={Settings2} onClick={() => setColumnsDialogOpen(true)}>
+            <Button
+              variant="outline"
+              icon={Settings2}
+              onClick={() => {
+                setColumnsError(null);
+                setColumnsDialogOpen(true);
+              }}
+            >
               {copy.columnsSettings.action}
             </Button>
             <Button
@@ -534,6 +556,8 @@ export function ProjectBoard({
           </div>
         </div>
 
+        {moveError && <InlineError>{moveError}</InlineError>}
+
         {hasActiveFilters && visibleTasks.length === 0 ? (
           <EmptyState
             icon={SearchX}
@@ -548,6 +572,7 @@ export function ProjectBoard({
                 column={column}
                 titleId={`${idPrefix}-${column.id}`}
                 tasks={visibleTasks.filter((task) => task.status === column.id)}
+                tags={tags}
                 assigneeById={assigneeById}
                 view={view}
                 highlighted={overColumn === column.id}
@@ -563,40 +588,38 @@ export function ProjectBoard({
             open
             task={dialog.kind === 'edit' ? dialog.task : undefined}
             assignees={assignees}
-            availableTags={availableTags}
+            availableTags={tags}
             columns={columns}
             defaultStatus={dialog.kind === 'create' ? dialog.status : undefined}
             onOpenChange={(open) => {
               if (!open) setDialog(null);
             }}
             onSubmit={saveTask}
-            onRequestTransfer={(task) => setTransferTask(task)}
-          />
-        )}
-
-        {transferTask && (
-          <TaskTransferDialog
-            open
-            projects={projects}
-            currentProjectId={project.id}
-            onOpenChange={(open) => {
-              if (!open) setTransferTask(null);
-            }}
-            onSubmit={handleTransfer}
+            onCreateTag={onCreateTag}
+            getAttachmentUrl={getAttachmentUrl}
           />
         )}
 
         {columnsDialogOpen && (
           <BoardColumnsDialog
             open
+            disabled={columnsSaving}
+            error={columnsError}
             columns={columns}
             taskCountByColumn={taskCountByColumn}
             onOpenChange={(open) => {
-              if (!open) setColumnsDialogOpen(false);
+              if (!open && !columnsSaving) {
+                setColumnsDialogOpen(false);
+                setColumnsError(null);
+              }
             }}
             onSubmit={(nextColumns) => {
-              onUpdateColumns(() => nextColumns);
-              setColumnsDialogOpen(false);
+              setColumnsError(null);
+              setColumnsSaving(true);
+              void onSaveColumns(nextColumns)
+                .then(() => setColumnsDialogOpen(false))
+                .catch(() => setColumnsError(copy.errors.saveColumns))
+                .finally(() => setColumnsSaving(false));
             }}
           />
         )}
@@ -614,6 +637,7 @@ export function ProjectBoard({
             <TaskCardContent
               task={activeTask}
               column={activeColumn}
+              tags={tags}
               assignee={activeTask.assigneeId ? assigneeById.get(activeTask.assigneeId) : undefined}
               view={view}
             />
@@ -628,6 +652,7 @@ function BoardColumn({
   column,
   titleId,
   tasks,
+  tags,
   assigneeById,
   view,
   highlighted,
@@ -636,6 +661,7 @@ function BoardColumn({
   column: TaskColumn;
   titleId: string;
   tasks: Task[];
+  tags: TaskTagOption[];
   assigneeById: Map<string, TaskAssignee>;
   view: BoardView;
   highlighted: boolean;
@@ -658,7 +684,7 @@ function BoardColumn({
         <h4 id={titleId} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           <span
             aria-hidden="true"
-            className={cn('size-2 shrink-0 rounded-full', getStatusDotStyle(column.id))}
+            className={cn('size-2 shrink-0 rounded-full', getStatusDotStyle(column))}
           />
           <span className="truncate">{getTaskColumnTitle(column, copy)}</span>
         </h4>
@@ -677,6 +703,7 @@ function BoardColumn({
                 key={task.id}
                 task={task}
                 column={column}
+                tags={tags}
                 assignee={task.assigneeId ? assigneeById.get(task.assigneeId) : undefined}
                 view={view}
                 onEdit={onEdit}
@@ -692,12 +719,14 @@ function BoardColumn({
 function TaskCard({
   task,
   column,
+  tags,
   assignee,
   view,
   onEdit,
 }: {
   task: Task;
   column: TaskColumn;
+  tags: TaskTagOption[];
   assignee?: TaskAssignee;
   view: BoardView;
   onEdit: (task: Task) => void;
@@ -732,6 +761,7 @@ function TaskCard({
       <TaskCardContent
         task={task}
         column={column}
+        tags={tags}
         assignee={assignee}
         view={view}
         onEdit={onEdit}
@@ -744,6 +774,7 @@ function TaskCard({
 function TaskCardContent({
   task,
   column,
+  tags,
   assignee,
   view,
   onEdit,
@@ -751,6 +782,7 @@ function TaskCardContent({
 }: {
   task: Task;
   column: TaskColumn;
+  tags: TaskTagOption[];
   assignee?: TaskAssignee;
   view: BoardView;
   onEdit?: (task: Task) => void;
@@ -819,10 +851,10 @@ function TaskCardContent({
             key={tag}
             className={cn(
               'inline-flex h-5 items-center rounded-md px-1.5 text-[11px] font-medium',
-              getTagStyle(tag),
+              getTagStyle(tag, tags),
             )}
           >
-            {getTaskTagLabel(tag, copy)}
+            {getTaskTagLabel(tag, copy, tags)}
           </span>
         ))}
       </span>
@@ -882,7 +914,7 @@ function StatusBadge({ column }: { column: TaskColumn }) {
     <span
       className={cn(
         'inline-flex h-6 items-center rounded-md px-2 text-xs font-medium',
-        getStatusBadgeStyle(column.id),
+        getStatusBadgeStyle(column),
       )}
     >
       {getTaskColumnTitle(column, t.desk)}

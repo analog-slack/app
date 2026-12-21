@@ -3,61 +3,78 @@
 import { Check, ChevronDown, Tags } from 'lucide-react';
 import { useState } from 'react';
 
-import { getTaskTagLabel } from '@/entities/task';
+import { getTaskTagLabel, type TaskTagOption } from '@/entities/task';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/shared/i18n';
-import { Button, DropdownMenu, Input } from '@/shared/ui';
+import { Button, DropdownMenu, InlineError, Input } from '@/shared/ui';
 
 export function TaskTagsField({
   value,
   onChange,
   availableTags,
+  onCreateTag,
 }: {
   value: string[];
   onChange: (value: string[]) => void;
-  availableTags: string[];
+  availableTags: TaskTagOption[];
+  onCreateTag: (name: string) => Promise<TaskTagOption>;
 }) {
   const { t, locale } = useI18n();
   const copy = t.desk;
-  const [customTags, setCustomTags] = useState<string[]>([]);
+  const [createdTags, setCreatedTags] = useState<TaskTagOption[]>([]);
   const [newTag, setNewTag] = useState('');
-  const options = Array.from(new Set([...availableTags, ...customTags]));
-  const selectedLabels = value.map((tag) => getTaskTagLabel(tag, copy));
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const options = Array.from(
+    new Map([...availableTags, ...createdTags].map((tag) => [tag.id, tag])).values(),
+  );
+  const selectedLabels = value.map((tag) => getTaskTagLabel(tag, copy, options));
 
   function toggleTag(tag: string) {
     onChange(value.includes(tag) ? value.filter((item) => item !== tag) : [...value, tag]);
   }
 
-  function addCustomTag() {
+  async function addCustomTag() {
     const label = newTag.trim();
-    if (!label) return;
+    if (!label || adding) return;
 
+    const needle = label.toLocaleLowerCase(locale);
     const existing = options.find((tag) => {
-      const optionLabel = getTaskTagLabel(tag, copy);
+      const optionLabel = getTaskTagLabel(tag.id, copy, options);
       return (
-        tag.toLocaleLowerCase(locale) === label.toLocaleLowerCase(locale) ||
-        optionLabel.toLocaleLowerCase(locale) === label.toLocaleLowerCase(locale)
+        tag.name.toLocaleLowerCase(locale) === needle ||
+        optionLabel.toLocaleLowerCase(locale) === needle
       );
     });
 
     if (existing) {
-      if (!value.includes(existing)) onChange([...value, existing]);
+      if (!value.includes(existing.id)) onChange([...value, existing.id]);
       setNewTag('');
+      setError(null);
       return;
     }
 
-    setCustomTags((current) => [...current, label]);
-    onChange([...value, label]);
-    setNewTag('');
+    setAdding(true);
+    setError(null);
+    try {
+      const created = await onCreateTag(label);
+      setCreatedTags((current) => [...current.filter((tag) => tag.id !== created.id), created]);
+      if (!value.includes(created.id)) onChange([...value, created.id]);
+      setNewTag('');
+    } catch {
+      setError(copy.errors.tag);
+    } finally {
+      setAdding(false);
+    }
   }
 
   const items = options.map((tag) => ({
-    value: tag,
+    value: tag.id,
     keepOpen: true,
     label: (
       <span className="flex flex-1 items-center justify-between gap-3">
-        <span className="truncate">{getTaskTagLabel(tag, copy)}</span>
-        {value.includes(tag) && <Check aria-hidden="true" className="size-4 shrink-0" />}
+        <span className="truncate">{getTaskTagLabel(tag.id, copy, options)}</span>
+        {value.includes(tag.id) && <Check aria-hidden="true" className="size-4 shrink-0" />}
       </span>
     ),
   }));
@@ -92,7 +109,7 @@ export function TaskTagsField({
         onKeyDown={(event) => {
           if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
             event.preventDefault();
-            addCustomTag();
+            void addCustomTag();
           }
         }}
       >
@@ -102,18 +119,24 @@ export function TaskTagsField({
           value={newTag}
           maxLength={50}
           autoComplete="off"
-          onChange={setNewTag}
+          disabled={adding}
+          onChange={(next) => {
+            setNewTag(next);
+            setError(null);
+          }}
         />
         <Button
           type="button"
           variant="secondary"
           className="h-11 shrink-0"
+          loading={adding}
           disabled={newTag.trim().length === 0}
-          onClick={addCustomTag}
+          onClick={() => void addCustomTag()}
         >
           {copy.actions.addTag}
         </Button>
       </div>
+      {error && <InlineError>{error}</InlineError>}
     </fieldset>
   );
 }

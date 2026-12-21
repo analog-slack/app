@@ -300,7 +300,21 @@ export class TaskProjectRefDto {
   name: string;
 }
 
+export class TaskStatusRefDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  key: string | null;
+
+  @ApiProperty()
+  name: string;
+}
+
 export class MyWorkTaskDto extends TaskDto {
+  @ApiProperty({ type: TaskStatusRefDto })
+  status: TaskStatusRefDto;
+
   @ApiProperty({ type: TaskWorkspaceRefDto })
   workspace: TaskWorkspaceRefDto;
 

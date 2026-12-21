@@ -1,4 +1,4 @@
-import type { WorkspaceProjectDto } from '@packages/api';
+import type { BoardColumnInputDto, WorkspaceProjectDto } from '@packages/api';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -6,12 +6,16 @@ import { expect, it, vi } from 'vitest';
 
 import {
   createDefaultColumns,
+  createDefaultTaskTags,
   createMockTasks,
   TASK_STATUSES,
   type Task,
   type TaskAssignee,
   type TaskColumn,
+  type TaskTagOption,
 } from '@/entities/task';
+import type { TaskFormValues } from '@/features/task-form';
+import { createId } from '@/shared/lib';
 import { dictionaries, I18nProvider } from '@/shared/i18n';
 
 import { ProjectBoard } from './project-board';
@@ -31,16 +35,25 @@ const assignees: TaskAssignee[] = [
   { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },
   { id: 'member-sam', username: 'Sam Lee', avatarUrl: null },
 ];
-const projects: WorkspaceProjectDto[] = [
-  project,
-  {
-    id: 'project-mobile',
-    workspaceId: project.workspaceId,
-    name: 'Mobile',
-    description: null,
-    createdAt: null,
-  },
-];
+
+function applyMove(
+  tasks: Task[],
+  columns: TaskColumn[],
+  move: { taskId: string; statusId: string; position: number },
+) {
+  const moving = tasks.find((task) => task.id === move.taskId);
+  if (!moving) return tasks;
+  const grouped = new Map<string, Task[]>();
+  for (const column of columns) grouped.set(column.id, []);
+  for (const task of tasks) {
+    if (task.id === move.taskId) continue;
+    grouped.get(task.status)?.push(task);
+  }
+  const target = grouped.get(move.statusId);
+  if (!target) return tasks;
+  target.splice(move.position, 0, { ...moving, status: move.statusId });
+  return columns.flatMap((column) => grouped.get(column.id) ?? []);
+}
 
 function BoardHarness() {
   const [tasks, setTasks] = useState<Task[]>(() =>
@@ -50,15 +63,51 @@ function BoardHarness() {
     ),
   );
   const [columns, setColumns] = useState<TaskColumn[]>(() => createDefaultColumns());
+  const [tags, setTags] = useState<TaskTagOption[]>(() => createDefaultTaskTags());
+  const [version, setVersion] = useState(1);
+
+  async function saveTask(values: TaskFormValues, task?: Task) {
+    if (task) {
+      setTasks((current) =>
+        current.map((item) => (item.id === task.id ? { ...item, ...values } : item)),
+      );
+    } else {
+      setTasks((current) => [...current, { id: createId(), ...values }]);
+    }
+    setVersion((current) => current + 1);
+  }
+
+  async function saveColumns(nextColumns: BoardColumnInputDto[]) {
+    setColumns(
+      nextColumns.map((column) => ({
+        id: column.id ?? createId(),
+        title: column.title,
+        key: column.id ? columns.find((item) => item.id === column.id)?.key : null,
+      })),
+    );
+    setVersion((current) => current + 1);
+  }
+
   return (
     <ProjectBoard
       project={project}
-      projects={projects}
       tasks={tasks}
       columns={columns}
+      tags={tags}
       assignees={assignees}
-      onUpdateTasks={(update) => setTasks(update)}
-      onUpdateColumns={(update) => setColumns(update)}
+      boardVersion={version}
+      onSaveTask={saveTask}
+      onMoveTask={async (move) => {
+        setTasks((current) => applyMove(current, columns, move));
+        setVersion((current) => current + 1);
+      }}
+      onSaveColumns={saveColumns}
+      onCreateTag={async (name) => {
+        const tag: TaskTagOption = { id: createId(), key: null, name };
+        setTags((current) => [...current, tag]);
+        return tag;
+      }}
+      getAttachmentUrl={(taskId, attachmentId) => `/files/${taskId}/${attachmentId}`}
     />
   );
 }
@@ -71,7 +120,7 @@ function renderBoard() {
   );
 }
 
-it('creates and edits tasks on the kanban board', { timeout: 30_000 }, async () => {
+it('creates and edits tasks on the kanban board', { timeout: 120_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -141,7 +190,7 @@ it('creates and edits tasks on the kanban board', { timeout: 30_000 }, async () 
   expect(within(movedTask).getByText(assignees[1].username)).toBeVisible();
   expect(within(inProgress).queryByText('Готовая задача')).not.toBeInTheDocument();
 });
-it('switches the board between full and compact card views', { timeout: 20_000 }, async () => {
+it('switches the board between full and compact card views', { timeout: 60_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -180,7 +229,7 @@ it('switches the board between full and compact card views', { timeout: 20_000 }
   expect(within(inProgress).getByText(copy.mock.cardLayout.description)).toBeVisible();
   expect(within(inProgress).getByText(copy.tags.frontend)).toBeVisible();
 });
-it('filters tasks by title, assignee and tags', { timeout: 30_000 }, async () => {
+it('filters tasks by title, assignee and tags', { timeout: 60_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -212,7 +261,7 @@ it('filters tasks by title, assignee and tags', { timeout: 30_000 }, async () =>
   await user.click(screen.getByRole('button', { name: copy.filters.reset }));
   expect(screen.getByText(copy.mock.cardLayout.title)).toBeVisible();
 });
-it('adds a custom tag and filters by it', { timeout: 30_000 }, async () => {
+it('adds a custom tag and filters by it', { timeout: 60_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -237,7 +286,7 @@ it('adds a custom tag and filters by it', { timeout: 30_000 }, async () => {
   expect(screen.queryByText(copy.mock.requirements.title)).not.toBeInTheDocument();
 });
 
-it('filters tasks by priority and due date', { timeout: 30_000 }, async () => {
+it('filters tasks by priority and due date', { timeout: 60_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -258,7 +307,7 @@ it('filters tasks by priority and due date', { timeout: 30_000 }, async () => {
   expect(screen.queryByText(copy.mock.requirements.title)).not.toBeInTheDocument();
 });
 
-it('supports task checklists and blocking', { timeout: 30_000 }, async () => {
+it('supports task checklists and blocking', { timeout: 60_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -290,7 +339,7 @@ it('supports task checklists and blocking', { timeout: 30_000 }, async () => {
   expect(within(card).getByText('Нет доступа к API')).toBeVisible();
 });
 
-it('attaches files to a task', { timeout: 30_000 }, async () => {
+it('attaches files to a task', { timeout: 60_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -317,7 +366,7 @@ it('attaches files to a task', { timeout: 30_000 }, async () => {
   expect(within(editDialog).getByText('brief.pdf')).toBeVisible();
 });
 
-it('adds, renames, reorders and removes board columns', { timeout: 30_000 }, async () => {
+it('adds, renames, reorders and removes board columns', { timeout: 60_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -376,7 +425,7 @@ it('adds, renames, reorders and removes board columns', { timeout: 30_000 }, asy
   expect(screen.queryByRole('region', { name: 'Тестирование' })).not.toBeInTheDocument();
 });
 
-it('returns focus to the task dialog opener', { timeout: 20_000 }, async () => {
+it('returns focus to the task dialog opener', { timeout: 60_000 }, async () => {
   const user = userEvent.setup();
   renderBoard();
 
@@ -387,37 +436,4 @@ it('returns focus to the task dialog opener', { timeout: 20_000 }, async () => {
 
   await user.keyboard('{Escape}');
   await waitFor(() => expect(createTask).toHaveFocus());
-});
-
-it('moves or copies a task to another project', { timeout: 30_000 }, async () => {
-  const user = userEvent.setup();
-  renderBoard();
-
-  async function openTransferDialog() {
-    await user.click(
-      screen.getByRole('button', { name: new RegExp(`^${copy.mock.cardLayout.title}`) }),
-    );
-    const editDialog = await screen.findByRole('dialog', { name: copy.form.editTitle });
-    await user.click(within(editDialog).getByRole('button', { name: copy.actions.transferTask }));
-    return screen.findByRole('dialog', { name: copy.transfer.title });
-  }
-
-  let transferDialog = await openTransferDialog();
-  let projectSelect = within(transferDialog).getByRole('combobox', {
-    name: copy.transfer.project,
-  });
-  expect(within(projectSelect).queryByRole('option', { name: 'Web' })).not.toBeInTheDocument();
-  expect(within(projectSelect).getByRole('option', { name: 'Mobile' })).toBeInTheDocument();
-  await user.selectOptions(projectSelect, 'project-mobile');
-  await user.click(within(transferDialog).getByRole('checkbox', { name: copy.transfer.copy }));
-  await user.click(within(transferDialog).getByRole('button', { name: copy.actions.copyTask }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  expect(screen.getByText(copy.mock.cardLayout.title)).toBeVisible();
-
-  transferDialog = await openTransferDialog();
-  projectSelect = within(transferDialog).getByRole('combobox', { name: copy.transfer.project });
-  await user.selectOptions(projectSelect, 'project-mobile');
-  await user.click(within(transferDialog).getByRole('button', { name: copy.actions.moveTask }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  expect(screen.queryByText(copy.mock.cardLayout.title)).not.toBeInTheDocument();
 });

@@ -1,10 +1,11 @@
 'use client';
 
+import type { BoardColumnInputDto } from '@packages/api';
 import * as Modal from '@radix-ui/react-dialog';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import { type SubmitEvent, useState } from 'react';
 
-import { getTaskColumnTitle, isDefaultTaskStatus, type TaskColumn } from '@/entities/task';
+import { getTaskColumnSaveTitle, getTaskColumnTitle, type TaskColumn } from '@/entities/task';
 import { useI18n } from '@/shared/i18n';
 import { createId, useDialogFocusReturn } from '@/shared/lib';
 import { Button, IconButton, InlineError, Input, Skeleton } from '@/shared/ui';
@@ -17,11 +18,13 @@ export interface BoardColumnsDialogProps {
   disabled?: boolean;
   error?: string | null;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (columns: TaskColumn[]) => void;
+  onSubmit: (columns: BoardColumnInputDto[]) => void;
 }
 
 interface ColumnDraft {
-  id: string;
+  /** Локальный ключ для списка; у новой колонки ещё нет серверного id. */
+  key: string;
+  id?: string;
   title: string;
 }
 
@@ -42,17 +45,20 @@ export function BoardColumnsDialog({
   const formDisabled = disabled || loading;
   const [draft, setDraft] = useState<ColumnDraft[]>(() =>
     columns.map((column) => ({
+      key: column.id,
       id: column.id,
       title: getTaskColumnTitle(column, copy),
     })),
   );
   const [newColumn, setNewColumn] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  const hasColumnsWithTasks = draft.some((column) => (taskCountByColumn[column.id] ?? 0) > 0);
+  const hasColumnsWithTasks = draft.some(
+    (column) => column.id && (taskCountByColumn[column.id] ?? 0) > 0,
+  );
 
-  function updateTitle(id: string, title: string) {
+  function updateTitle(key: string, title: string) {
     setDraft((current) =>
-      current.map((column) => (column.id === id ? { ...column, title } : column)),
+      current.map((column) => (column.key === key ? { ...column, title } : column)),
     );
     setFormError(null);
   }
@@ -69,19 +75,19 @@ export function BoardColumnsDialog({
   }
 
   function removeColumn(column: ColumnDraft) {
-    if ((taskCountByColumn[column.id] ?? 0) > 0) {
+    if (column.id && (taskCountByColumn[column.id] ?? 0) > 0) {
       setFormError(settings.deleteHint);
       return;
     }
     if (draft.length <= 1) return;
-    setDraft((current) => current.filter((item) => item.id !== column.id));
+    setDraft((current) => current.filter((item) => item.key !== column.key));
     setFormError(null);
   }
 
   function addColumn() {
     const title = newColumn.trim();
     if (!title) return;
-    setDraft((current) => [...current, { id: `custom-${createId()}`, title }]);
+    setDraft((current) => [...current, { key: `custom-${createId()}`, title }]);
     setNewColumn('');
     setFormError(null);
   }
@@ -105,13 +111,13 @@ export function BoardColumnsDialog({
     }
 
     onSubmit(
-      normalized.map((column) => ({
-        id: column.id,
-        title:
-          isDefaultTaskStatus(column.id) && column.title === copy.columns[column.id]
-            ? null
-            : column.title,
-      })),
+      normalized.map((column) => {
+        const original = column.id ? columns.find((item) => item.id === column.id) : undefined;
+        const title = original
+          ? getTaskColumnSaveTitle(original, column.title, copy)
+          : column.title;
+        return column.id ? { id: column.id, title } : { title };
+      }),
     );
   }
 
@@ -154,14 +160,14 @@ export function BoardColumnsDialog({
                 <>
                   <ul className="space-y-2">
                     {draft.map((column, index) => {
-                      const taskCount = taskCountByColumn[column.id] ?? 0;
+                      const taskCount = column.id ? (taskCountByColumn[column.id] ?? 0) : 0;
                       return (
-                        <li key={column.id} className="flex items-center gap-2">
+                        <li key={column.key} className="flex items-center gap-2">
                           <Input
                             aria-label={`${settings.columnName}: ${column.title}`}
                             value={column.title}
                             maxLength={50}
-                            onChange={(value) => updateTitle(column.id, value)}
+                            onChange={(value) => updateTitle(column.key, value)}
                           />
                           <IconButton
                             icon={ArrowUp}

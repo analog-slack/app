@@ -7,6 +7,7 @@ export const ruDesk = {
     projectNotFound: 'Проект не найден',
     projectNotFoundHint: 'Возможно, проект был удалён или у вас нет к нему доступа.',
     backToWorkspace: 'К пространству',
+    loadError: 'Не удалось загрузить доску. Попробуйте ещё раз.',
   },
   view: {
     label: 'Вид доски',
@@ -69,6 +70,7 @@ export const ruDesk = {
     title: 'Файлы',
     loading: 'Загружаем файлы',
     add: 'Прикрепить файл',
+    download: 'Скачать файл',
     remove: 'Удалить файл',
     empty: 'Файлы не прикреплены',
     dropHint: 'Перетащите файлы сюда или выберите на устройстве',
@@ -144,6 +146,10 @@ export const ruDesk = {
   },
   errors: {
     save: 'Не удалось сохранить задачу. Попробуйте ещё раз.',
+    move: 'Не удалось переместить задачу. Доска обновлена.',
+    saveColumns: 'Не удалось сохранить колонки. Попробуйте ещё раз.',
+    tag: 'Не удалось создать тег. Попробуйте ещё раз.',
+    attachments: 'Не удалось загрузить или удалить часть файлов. Откройте задачу и повторите.',
   },
   emptyColumn: 'Нет задач',
   mock: {
@@ -184,6 +190,7 @@ export const enDesk: typeof ruDesk = {
     projectNotFound: 'Project not found',
     projectNotFoundHint: 'The project may have been deleted or you no longer have access to it.',
     backToWorkspace: 'Back to workspace',
+    loadError: 'Could not load the board. Please try again.',
   },
   view: {
     label: 'Board view',
@@ -246,6 +253,7 @@ export const enDesk: typeof ruDesk = {
     title: 'Files',
     loading: 'Loading files',
     add: 'Attach file',
+    download: 'Download file',
     remove: 'Remove file',
     empty: 'No files attached',
     dropHint: 'Drop files here or choose them from your device',
@@ -321,6 +329,10 @@ export const enDesk: typeof ruDesk = {
   },
   errors: {
     save: 'Could not save the task. Please try again.',
+    move: 'Could not move the task. The board has been refreshed.',
+    saveColumns: 'Could not save the columns. Please try again.',
+    tag: 'Could not create the tag. Please try again.',
+    attachments: 'Some files could not be uploaded or removed. Open the task and try again.',
   },
   emptyColumn: 'No tasks',
   mock: {

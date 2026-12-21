@@ -34,6 +34,9 @@ export function createTaskSchema(errors: Dictionary['desk']['validation']) {
           name: z.string().min(1).max(255),
           size: z.number().int().nonnegative(),
           mimeType: z.string().min(1).max(255),
+          file: z
+            .custom<File>((value) => typeof File !== 'undefined' && value instanceof File)
+            .optional(),
         }),
       ),
       isBlocked: z.boolean(),

@@ -41,6 +41,7 @@ export {
   type TaskDtoPriority,
   type TaskProjectRefDto,
   type TaskStatusDto,
+  type TaskStatusRefDto,
   type TaskTagDto,
   type TaskUserDto,
   type TaskWorkspaceRefDto,

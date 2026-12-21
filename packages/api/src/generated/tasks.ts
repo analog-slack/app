@@ -235,6 +235,13 @@ export const MyWorkTaskDtoPriority = {
   high: 'high',
 } as const;
 
+export interface TaskStatusRefDto {
+  id: string;
+  /** @nullable */
+  key: string | null;
+  name: string;
+}
+
 export interface TaskWorkspaceRefDto {
   id: string;
   name: string;
@@ -274,6 +281,7 @@ export interface MyWorkTaskDto {
   createdAt: string | null;
   /** @nullable */
   updatedAt: string | null;
+  status: TaskStatusRefDto;
   workspace: TaskWorkspaceRefDto;
   project: TaskProjectRefDto;
 }

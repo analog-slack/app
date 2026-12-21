@@ -4,7 +4,7 @@ import { AUTH_ACCESS_COOKIE } from '@app/shared';
 
 import { createOpenApiDocument } from '../openapi';
 import { openWorkspaceHttp } from '../workspaces/testing/workspaces-http';
-import type { BoardDto, TaskDto, TaskTagDto } from './tasks.dto';
+import type { BoardDto, MyWorkTaskDto, TaskDto, TaskTagDto } from './tasks.dto';
 
 jest.setTimeout(60_000);
 
@@ -416,7 +416,7 @@ it('returns assigned tasks from all accessible workspaces for My Work', async ()
 
   const response = await http.request('/my-work/tasks', 'GET', actor.cookie);
   expect(response.status).toBe(200);
-  const tasks: TaskDto[] = await response.json();
+  const tasks: MyWorkTaskDto[] = await response.json();
   expect(tasks).toHaveLength(2);
   expect(tasks.map((task) => task.title)).toEqual(
     expect.arrayContaining(['Actor task', 'Second workspace task']),
@@ -426,10 +426,12 @@ it('returns assigned tasks from all accessible workspaces for My Work', async ()
   expect(tasks).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
+        status: expect.objectContaining({ key: 'todo', name: 'Нужно сделать' }),
         workspace: expect.objectContaining({ id: workspace.id, slug: workspace.slug }),
         project: expect.objectContaining({ id: project.id }),
       }),
       expect.objectContaining({
+        status: expect.objectContaining({ key: 'todo', name: 'Нужно сделать' }),
         workspace: expect.objectContaining({ id: secondWorkspace.id }),
         project: expect.objectContaining({ id: secondProject.id }),
       }),
@@ -514,4 +516,5 @@ it('exports the tasks and My Work API for client generation', () => {
   }
   expect(document.components?.schemas?.TaskDto).toHaveProperty('properties.checklist');
   expect(document.components?.schemas?.BoardDto).toHaveProperty('properties.version');
+  expect(document.components?.schemas?.MyWorkTaskDto).toHaveProperty('properties.status');
 });

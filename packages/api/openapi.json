@@ -3410,6 +3410,23 @@
         },
         "required": ["columns"]
       },
+      "TaskStatusRefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "key", "name"]
+      },
       "TaskWorkspaceRefDto": {
         "type": "object",
         "properties": {
@@ -3530,6 +3547,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatusRefDto"
+          },
           "workspace": {
             "$ref": "#/components/schemas/TaskWorkspaceRefDto"
           },
@@ -3557,6 +3577,7 @@
           "attachments",
           "createdAt",
           "updatedAt",
+          "status",
           "workspace",
           "project"
         ]

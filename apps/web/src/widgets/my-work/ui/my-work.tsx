@@ -1,15 +1,6 @@
 'use client';
 
-import {
-  getWorkspacesListMembersQueryKey,
-  getWorkspacesListProjectsQueryKey,
-  useWorkspacesList,
-  workspacesListMembers,
-  workspacesListProjects,
-  type WorkspaceProjectDto,
-  type WorkspaceSummaryDto,
-} from '@packages/api';
-import { useQueries } from '@tanstack/react-query';
+import { useMyWorkList, type MyWorkTaskDto } from '@packages/api';
 import {
   AtSign,
   CalendarDays,
@@ -20,22 +11,10 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
-import {
-  createDefaultColumns,
-  createMockTasks,
-  findTaskColumn,
-  getTaskColumnTitle,
-  orderMockMembers,
-  type Task,
-  type TaskColumn,
-  type TaskPriority,
-} from '@/entities/task';
-import { useSessionProfile } from '@/features/auth';
+import { getTaskColumnTitle, taskColumnFromTaskStatus, type TaskPriority } from '@/entities/task';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
 import { Badge, Button, EmptyState, ErrorState, Skeleton, Tabs } from '@/shared/ui';
-
-const DEFAULT_COLUMNS = createDefaultColumns();
 
 const PRIORITY_BADGE: Record<TaskPriority, 'muted' | 'accent' | 'destructive'> = {
   low: 'muted',
@@ -45,30 +24,20 @@ const PRIORITY_BADGE: Record<TaskPriority, 'muted' | 'accent' | 'destructive'> =
 
 const PRIORITY_ORDER: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2 };
 
-interface WorkEntry {
-  workspace: WorkspaceSummaryDto;
-  project: WorkspaceProjectDto;
-  task: Task;
-}
-
 function formatTaskDate(value: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
     new Date(`${value}T00:00:00.000Z`),
   );
 }
 
-function getStatusColumn(status: Task['status']): TaskColumn {
-  return findTaskColumn(DEFAULT_COLUMNS, status) ?? { id: status, title: null };
-}
-
-function sortEntries(entries: WorkEntry[]): WorkEntry[] {
-  return [...entries].sort((first, second) => {
-    const dueFirst = first.task.dueDate ?? '9999-12-31';
-    const dueSecond = second.task.dueDate ?? '9999-12-31';
+function sortTasks(tasks: MyWorkTaskDto[]): MyWorkTaskDto[] {
+  return [...tasks].sort((first, second) => {
+    const dueFirst = first.dueDate ?? '9999-12-31';
+    const dueSecond = second.dueDate ?? '9999-12-31';
     return (
       dueFirst.localeCompare(dueSecond) ||
-      PRIORITY_ORDER[first.task.priority] - PRIORITY_ORDER[second.task.priority] ||
-      first.task.title.localeCompare(second.task.title)
+      PRIORITY_ORDER[first.priority] - PRIORITY_ORDER[second.priority] ||
+      first.title.localeCompare(second.title)
     );
   });
 }
@@ -76,67 +45,8 @@ function sortEntries(entries: WorkEntry[]): WorkEntry[] {
 export function MyWork() {
   const { t } = useI18n();
   const copy = t.myWork;
-  const desk = t.desk;
-  const profile = useSessionProfile();
-  const actor = profile.data;
-  const workspacesQuery = useWorkspacesList({ query: { retry: false } });
-  const workspaces = workspacesQuery.data ?? [];
-  const projectQueries = useQueries({
-    queries: workspaces.map((workspace) => ({
-      queryKey: getWorkspacesListProjectsQueryKey(workspace.id),
-      queryFn: ({ signal }) => workspacesListProjects(workspace.id, signal),
-      enabled: Boolean(actor),
-      retry: false,
-      staleTime: 30_000,
-    })),
-  });
-  const memberQueries = useQueries({
-    queries: workspaces.map((workspace) => ({
-      queryKey: getWorkspacesListMembersQueryKey(workspace.id),
-      queryFn: ({ signal }) => workspacesListMembers(workspace.id, signal),
-      enabled: Boolean(actor),
-      retry: false,
-      staleTime: 30_000,
-    })),
-  });
-  const isLoading =
-    profile.isPending ||
-    workspacesQuery.isPending ||
-    (actor !== undefined &&
-      (projectQueries.some((query) => query.isPending) ||
-        memberQueries.some((query) => query.isPending)));
-  const isError =
-    profile.isError ||
-    workspacesQuery.isError ||
-    projectQueries.some((query) => query.isError) ||
-    memberQueries.some((query) => query.isError);
-  const isFetching =
-    profile.isFetching ||
-    workspacesQuery.isFetching ||
-    projectQueries.some((query) => query.isFetching) ||
-    memberQueries.some((query) => query.isFetching);
-
-  const entries =
-    actor === undefined
-      ? []
-      : workspaces.flatMap((workspace, index) => {
-          const projects = projectQueries[index]?.data ?? [];
-          const members = memberQueries[index]?.data ?? [];
-          const memberIds = orderMockMembers(
-            members.map((member) => member.userId),
-            actor.id,
-          );
-          return projects.flatMap((project) =>
-            createMockTasks(desk, memberIds).map((task) => ({ workspace, project, task })),
-          );
-        });
-  const myTasks = sortEntries(entries.filter((entry) => entry.task.assigneeId === actor?.id));
-
-  function retry() {
-    void profile.refetch();
-    void workspacesQuery.refetch();
-    for (const query of [...projectQueries, ...memberQueries]) void query.refetch();
-  }
+  const tasksQuery = useMyWorkList({ query: { retry: false } });
+  const myTasks = sortTasks(tasksQuery.data ?? []);
 
   return (
     <section aria-labelledby="my-work-title" className="space-y-5">
@@ -147,14 +57,14 @@ export function MyWork() {
         <p className="text-sm text-muted-foreground">{copy.description}</p>
       </header>
 
-      {isError ? (
+      {tasksQuery.isError ? (
         <ErrorState
           message={copy.errors.load}
           retryLabel={t.auth.retry}
-          loading={isFetching}
-          onRetry={retry}
+          loading={tasksQuery.isFetching}
+          onRetry={() => void tasksQuery.refetch()}
         />
-      ) : isLoading ? (
+      ) : tasksQuery.isPending ? (
         <div role="status" className="space-y-3">
           <span className="sr-only">{copy.loading}</span>
           <Skeleton className="h-28" />
@@ -170,7 +80,7 @@ export function MyWork() {
               label: copy.tabs.tasks,
               content:
                 myTasks.length > 0 ? (
-                  <WorkTaskList entries={myTasks} />
+                  <WorkTaskList tasks={myTasks} />
                 ) : (
                   <EmptyState
                     icon={SquareKanban}
@@ -208,25 +118,24 @@ export function MyWork() {
   );
 }
 
-function WorkTaskList({ entries }: { entries: WorkEntry[] }) {
+function WorkTaskList({ tasks }: { tasks: MyWorkTaskDto[] }) {
   return (
     <ul className="space-y-3">
-      {entries.map((entry) => (
-        <li key={`${entry.project.id}:${entry.task.id}`}>
-          <WorkTaskCard entry={entry} />
+      {tasks.map((task) => (
+        <li key={`${task.projectId}:${task.id}`}>
+          <WorkTaskCard task={task} />
         </li>
       ))}
     </ul>
   );
 }
 
-function WorkTaskCard({ entry }: { entry: WorkEntry }) {
+function WorkTaskCard({ task }: { task: MyWorkTaskDto }) {
   const { t, locale } = useI18n();
   const copy = t.myWork;
   const desk = t.desk;
-  const { workspace, project, task } = entry;
-  const column = getStatusColumn(task.status);
-  const href = `${ROUTES.PROJECT_TASKS(workspace.id, project.id)}?task=${encodeURIComponent(task.id)}`;
+  const column = taskColumnFromTaskStatus(task.status);
+  const href = `${ROUTES.PROJECT_TASKS(task.workspace.id, task.project.id)}?task=${encodeURIComponent(task.id)}`;
   const checklistDone = task.checklist.filter((item) => item.done).length;
   const checklistTotal = task.checklist.length;
 
@@ -243,7 +152,7 @@ function WorkTaskCard({ entry }: { entry: WorkEntry }) {
             </Link>
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {copy.context(workspace.name, project.name)}
+            {copy.context(task.workspace.name, task.project.name)}
           </p>
         </div>
         <Badge variant="muted">{getTaskColumnTitle(column, desk)}</Badge>

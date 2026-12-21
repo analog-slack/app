@@ -6,8 +6,10 @@ export type TaskStatus = string;
 
 export interface TaskColumn {
   id: TaskStatus;
-  /** null — для стандартной колонки использовать локализованное название по id. */
+  /** null — для стандартной колонки использовать локализованное название по key/id. */
   title: string | null;
+  /** Стабильный ключ стартового статуса; у пользовательских колонок null. */
+  key?: string | null;
 }
 
 export const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
@@ -15,8 +17,15 @@ export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
 export const TASK_TAGS = ['design', 'frontend', 'backend', 'research'] as const;
 export type DefaultTaskTag = (typeof TASK_TAGS)[number];
-/** Значение тега: предустановленный идентификатор или добавленный пользователем текст. */
+/** Идентификатор тега в задаче. */
 export type TaskTag = string;
+
+/** Тег проекта для выбора в форме и отображения на доске. */
+export interface TaskTagOption {
+  id: string;
+  key: string | null;
+  name: string;
+}
 
 export interface TaskAssignee {
   id: string;
@@ -35,6 +44,8 @@ export interface TaskAttachment {
   name: string;
   size: number;
   mimeType: string;
+  /** Есть только у файлов, выбранных в форме до сохранения задачи. */
+  file?: File;
 }
 
 export interface Task {
@@ -50,4 +61,11 @@ export interface Task {
   attachments: TaskAttachment[];
   isBlocked: boolean;
   blockedReason: string | null;
+}
+
+export interface BoardView {
+  version: number;
+  columns: TaskColumn[];
+  tasks: Task[];
+  tags: TaskTagOption[];
 }

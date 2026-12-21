@@ -1,6 +1,6 @@
 'use client';
 
-import { Paperclip, Trash2 } from 'lucide-react';
+import { Download, Paperclip, Trash2 } from 'lucide-react';
 import { type ChangeEvent, type DragEvent, useRef, useState } from 'react';
 
 import type { TaskAttachment } from '@/entities/task';
@@ -15,6 +15,7 @@ export interface TaskAttachmentsFieldProps {
   loading?: boolean;
   disabled?: boolean;
   error?: string;
+  getDownloadUrl?: (attachment: TaskAttachment) => string;
 }
 
 function getFileType(name: string, fallback: string, locale: Locale): string {
@@ -29,6 +30,7 @@ export function TaskAttachmentsField({
   loading = false,
   disabled = false,
   error,
+  getDownloadUrl,
 }: TaskAttachmentsFieldProps) {
   const { t, locale } = useI18n();
   const copy = t.desk;
@@ -47,6 +49,7 @@ export function TaskAttachmentsField({
         name: file.name,
         size: file.size,
         mimeType: file.type || 'application/octet-stream',
+        file,
       })),
     ]);
   }
@@ -123,12 +126,24 @@ export function TaskAttachmentsField({
                     name={file.name}
                     details={`${getFileType(file.name, copy.attachments.file, locale)} · ${formatFileSize(file.size, locale)}`}
                     action={
-                      <IconButton
-                        size="sm"
-                        icon={Trash2}
-                        label={`${copy.attachments.remove}: ${file.name}`}
-                        onClick={() => removeFile(file.id)}
-                      />
+                      <span className="flex items-center gap-1">
+                        {file.file === undefined && getDownloadUrl && (
+                          <a
+                            href={getDownloadUrl(file)}
+                            download
+                            aria-label={`${copy.attachments.download}: ${file.name}`}
+                            className="inline-flex aspect-square h-8 items-center justify-center rounded-md px-0 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          >
+                            <Download aria-hidden="true" className="size-4" />
+                          </a>
+                        )}
+                        <IconButton
+                          size="sm"
+                          icon={Trash2}
+                          label={`${copy.attachments.remove}: ${file.name}`}
+                          onClick={() => removeFile(file.id)}
+                        />
+                      </span>
                     }
                   />
                 </li>

@@ -2,18 +2,6 @@ import type { Dictionary } from '@/shared/i18n';
 
 import type { Task, TaskChecklistItem } from './types';
 
-/**
- * В демо-данных текущий пользователь должен получать задачи, поэтому его id
- * ставится первым: createMockTasks назначает первые карточки первому участнику.
- */
-export function orderMockMembers(
-  memberIds: readonly string[],
-  currentUserId?: string | null,
-): string[] {
-  if (!currentUserId) return [...memberIds];
-  return [currentUserId, ...memberIds.filter((id) => id !== currentUserId)];
-}
-
 export function createMockTasks(t: Dictionary['desk'], memberIds: readonly string[] = []): Task[] {
   const [first, second] = memberIds;
   const checklist = (
