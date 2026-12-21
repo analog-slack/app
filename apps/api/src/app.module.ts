@@ -6,9 +6,10 @@ import { SentryModule } from '@sentry/nestjs/setup';
 import { AppController } from './app.controller';
 import { EventsGateway } from './events.gateway';
 import { PrismaModule } from './prisma.module';
-import { StorageService } from './storage.service';
+import { StorageModule } from './storage.module';
 import { AiService } from './ai.service';
 import { AuthModule } from './auth/auth.module';
+import { TasksModule } from './tasks/tasks.module';
 import { WorkspacesModule } from './workspaces/workspaces.module';
 
 @Module({
@@ -18,6 +19,8 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     PrismaModule,
     AuthModule,
     WorkspacesModule,
+    TasksModule,
+    StorageModule,
     BullModule.forRoot({
       connection: {
         host: process.env.REDIS_HOST ?? 'localhost',
@@ -26,6 +29,6 @@ import { WorkspacesModule } from './workspaces/workspaces.module';
     }),
   ],
   controllers: [AppController],
-  providers: [EventsGateway, StorageService, AiService],
+  providers: [EventsGateway, AiService],
 })
 export class AppModule {}

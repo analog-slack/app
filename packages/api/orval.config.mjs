@@ -23,4 +23,16 @@ export default {
       },
     },
   },
+  tasks: {
+    input: { target: './openapi.json', filters: { tags: ['tasks'] } },
+    output: {
+      target: './src/generated/tasks.ts',
+      client: 'react-query',
+      httpClient: 'axios',
+      override: {
+        mutator: { path: './src/transport.ts', name: 'apiTransport' },
+        query: { signal: true },
+      },
+    },
+  },
 };

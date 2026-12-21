@@ -8,8 +8,9 @@
     "start": "node dist/main.js",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "jest --testPathIgnorePatterns=workspaces/",
+    "test": "jest --testPathIgnorePatterns=\"workspaces/|tasks/\"",
     "test:workspaces": "jest --runInBand --testPathPatterns=workspaces/",
+    "test:tasks": "jest --runInBand --testPathPatterns=tasks/",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "postinstall": "prisma generate"

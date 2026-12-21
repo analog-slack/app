@@ -20,6 +20,10 @@ export function createOpenApiDocument(app: INestApplication) {
       ) {
         return `Workspaces${operation}`;
       }
+      if (controller === 'TasksController' || controller === 'TaskAttachmentsController') {
+        return `Tasks${operation}`;
+      }
+      if (controller === 'MyWorkController') return `MyWork${operation}`;
       return `${controller}_${method}${version ? `_${version}` : ''}`;
     },
   });

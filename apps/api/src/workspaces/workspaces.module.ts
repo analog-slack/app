@@ -25,6 +25,6 @@ import { WorkspacesService } from './workspaces.service';
     WorkspaceSessionGuard,
     WorkspacesService,
   ],
-  exports: [WorkspaceAccessService],
+  exports: [WorkspaceAccessService, WorkspaceSessionGuard],
 })
 export class WorkspacesModule {}

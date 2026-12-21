@@ -307,6 +307,25 @@ it('scopes projects to their workspaces and protects their dependent data', asyn
   expect(await (await http.request(path, 'GET', owner.cookie)).json()).toMatchObject({
     projectCount: 1,
   });
+  expect(
+    await http.db.prisma.taskStatus.findMany({
+      where: { projectId: created.id },
+      orderBy: { position: 'asc' },
+      select: { key: true, isDefault: true },
+    }),
+  ).toEqual([
+    { key: 'todo', isDefault: true },
+    { key: 'inProgress', isDefault: true },
+    { key: 'review', isDefault: true },
+    { key: 'done', isDefault: true },
+  ]);
+  expect(
+    await http.db.prisma.taskTag.findMany({
+      where: { projectId: created.id },
+      orderBy: { position: 'asc' },
+      select: { key: true },
+    }),
+  ).toEqual([{ key: 'design' }, { key: 'frontend' }, { key: 'backend' }, { key: 'research' }]);
   expect((await http.request(path, 'DELETE', owner.cookie)).status).toBe(409);
   expect(
     (
@@ -318,13 +337,23 @@ it('scopes projects to their workspaces and protects their dependent data', asyn
     ).status,
   ).toBe(404);
 
-  const status = await http.db.prisma.taskStatus.create({
-    data: { id: randomUUID(), projectId: created.id, name: 'Open', position: 0 },
+  const status = await http.db.prisma.taskStatus.findFirstOrThrow({
+    where: { projectId: created.id },
+    orderBy: { position: 'asc' },
+  });
+  const task = await http.db.prisma.task.create({
+    data: {
+      id: randomUUID(),
+      projectId: created.id,
+      statusId: status.id,
+      title: 'Blocking task',
+      createdBy: owner.id,
+    },
   });
   expect((await http.request(projects + '/' + created.id, 'DELETE', owner.cookie)).status).toBe(
     409,
   );
-  await http.db.prisma.taskStatus.delete({ where: { id: status.id } });
+  await http.db.prisma.task.delete({ where: { id: task.id } });
   expect((await http.request(projects + '/' + created.id, 'DELETE', member.cookie)).status).toBe(
     403,
   );

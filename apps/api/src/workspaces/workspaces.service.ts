@@ -9,6 +9,7 @@ import {
 import { Prisma, type Workspace, type WorkspaceMemberRole } from '@prisma/client';
 
 import { PrismaService } from '../prisma.service';
+import { DEFAULT_TASK_STATUSES, DEFAULT_TASK_TAGS } from '../tasks/defaults';
 import {
   effectiveWorkspaceRole,
   WorkspaceAccessService,
@@ -214,6 +215,7 @@ export class WorkspacesService {
   ): Promise<WorkspaceProjectDto> {
     return this.access.withWorkspaceLock(workspaceId, async (tx) => {
       await this.access.requireRole(workspaceId, actorId, tx, 'owner', 'admin');
+      const now = new Date();
       const project = await tx.project.create({
         data: {
           id: randomUUID(),
@@ -221,7 +223,25 @@ export class WorkspacesService {
           name: dto.name,
           description: dto.description || null,
           createdBy: actorId,
-          createdAt: new Date(),
+          createdAt: now,
+          taskStatuses: {
+            create: DEFAULT_TASK_STATUSES.map((status) => ({
+              id: randomUUID(),
+              key: status.key,
+              name: status.name,
+              position: status.position,
+              isDefault: true,
+            })),
+          },
+          taskTags: {
+            create: DEFAULT_TASK_TAGS.map((tag) => ({
+              id: randomUUID(),
+              key: tag.key,
+              name: tag.name,
+              position: tag.position,
+              createdAt: now,
+            })),
+          },
         },
         select: projectFields,
       });
@@ -233,8 +253,20 @@ export class WorkspacesService {
     try {
       await this.access.withWorkspaceLock(workspaceId, async (tx) => {
         await this.access.requireRole(workspaceId, actorId, tx, 'owner', 'admin');
-        const { count } = await tx.project.deleteMany({ where: { id: projectId, workspaceId } });
-        if (!count) throw new NotFoundException('Project not found');
+        const project = await tx.project.findFirst({
+          where: { id: projectId, workspaceId },
+          select: { id: true, _count: { select: { tasks: true } } },
+        });
+        if (!project) throw new NotFoundException('Project not found');
+        if (project._count.tasks > 0) {
+          throw new ConflictException('Project contains dependent records');
+        }
+
+        await tx.project.update({
+          where: { id: projectId },
+          data: { taskStatuses: { deleteMany: {} }, taskTags: { deleteMany: {} } },
+        });
+        await tx.project.delete({ where: { id: projectId } });
       });
     } catch (error) {
       rethrowDependencyConflict(error, 'Project contains dependent records');
