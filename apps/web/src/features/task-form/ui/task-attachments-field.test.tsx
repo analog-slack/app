@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -51,6 +51,30 @@ it('adds and removes files with accessible action names', async () => {
 
   await user.click(screen.getByRole('button', { name: `${copy.remove}: screen.png` }));
   expect(screen.getByText(copy.empty)).toBeVisible();
+});
+
+it('attaches files dropped onto the field', () => {
+  render(
+    <I18nProvider initialLocale="ru">
+      <AttachmentsHarness />
+    </I18nProvider>,
+  );
+
+  const field = screen.getByRole('group', { name: copy.title });
+  const dataTransfer = {
+    files: [new File(['dropped'], 'dropped.txt', { type: 'text/plain' })],
+    types: ['Files'],
+    dropEffect: 'none',
+  };
+
+  fireEvent.dragEnter(field, { dataTransfer });
+  expect(screen.getByText(copy.dropActive)).toBeVisible();
+
+  fireEvent.dragOver(field, { dataTransfer });
+  fireEvent.drop(field, { dataTransfer });
+
+  expect(screen.getByText('dropped.txt')).toBeVisible();
+  expect(screen.getByText(copy.dropHint)).toBeVisible();
 });
 
 it('renders loading, disabled and error states', () => {

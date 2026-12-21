@@ -1,9 +1,10 @@
 'use client';
 
 import { Paperclip, Trash2 } from 'lucide-react';
-import { type ChangeEvent, useRef } from 'react';
+import { type ChangeEvent, type DragEvent, useRef, useState } from 'react';
 
 import type { TaskAttachment } from '@/entities/task';
+import { cn } from '@/lib/utils';
 import { type Locale, useI18n } from '@/shared/i18n';
 import { formatFileSize } from '@/shared/lib';
 import { Attachment, Button, IconButton, InlineError, Skeleton } from '@/shared/ui';
@@ -32,9 +33,12 @@ export function TaskAttachmentsField({
   const { t, locale } = useI18n();
   const copy = t.desk;
   const inputRef = useRef<HTMLInputElement>(null);
+  const dragDepthRef = useRef(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const canDrop = !disabled && !loading;
+  const dropActive = isDragging && canDrop;
 
-  function addFiles(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.currentTarget.files ?? []);
+  function appendFiles(files: File[]) {
     if (files.length === 0) return;
     onChange([
       ...value,
@@ -45,7 +49,42 @@ export function TaskAttachmentsField({
         mimeType: file.type || 'application/octet-stream',
       })),
     ]);
+  }
+
+  function addFiles(event: ChangeEvent<HTMLInputElement>) {
+    appendFiles(Array.from(event.currentTarget.files ?? []));
     event.currentTarget.value = '';
+  }
+
+  function hasFileDrag(event: DragEvent<HTMLFieldSetElement>) {
+    return Array.from(event.dataTransfer.types).includes('Files');
+  }
+
+  function handleDragEnter(event: DragEvent<HTMLFieldSetElement>) {
+    if (!hasFileDrag(event) || !canDrop) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDragging(true);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLFieldSetElement>) {
+    if (!hasFileDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = canDrop ? 'copy' : 'none';
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLFieldSetElement>) {
+    if (!hasFileDrag(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDragging(false);
+  }
+
+  function handleDrop(event: DragEvent<HTMLFieldSetElement>) {
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDragging(false);
+    if (!canDrop || !hasFileDrag(event)) return;
+    appendFiles(Array.from(event.dataTransfer.files));
   }
 
   function removeFile(id: string) {
@@ -54,9 +93,16 @@ export function TaskAttachmentsField({
 
   return (
     <fieldset
-      className="grid gap-2"
+      className={cn(
+        'grid min-w-0 gap-2 rounded-xl border border-dashed border-border p-3 transition-colors',
+        dropActive && 'border-primary bg-primary/5',
+      )}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
     >
       <legend className="text-sm font-medium">{copy.attachments.title}</legend>
       {loading ? (
@@ -89,7 +135,7 @@ export function TaskAttachmentsField({
               ))}
             </ul>
           )}
-          <div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <Button
               type="button"
               variant="outline"
@@ -98,6 +144,9 @@ export function TaskAttachmentsField({
             >
               {copy.attachments.add}
             </Button>
+            <p aria-live="polite" className="text-xs text-muted-foreground">
+              {dropActive ? copy.attachments.dropActive : copy.attachments.dropHint}
+            </p>
             <input ref={inputRef} type="file" multiple className="hidden" onChange={addFiles} />
           </div>
           {error && <InlineError>{error}</InlineError>}
