@@ -47,12 +47,6 @@ it('exports the complete workspaces cookie API for client generation', () => {
       ['201', '400', '401', '403', '404'],
     ],
     [
-      '/workspaces/{workspaceId}/projects/{projectId}',
-      'delete',
-      'WorkspacesRemoveProject',
-      ['204', '400', '401', '403', '404', '409'],
-    ],
-    [
       '/workspaces/{workspaceId}/members',
       'get',
       'WorkspacesListMembers',
@@ -282,7 +276,7 @@ it('updates a workspace as an administrator and deletes it only as an owner', as
   ).toBe(0);
 });
 
-it('scopes projects to their workspaces and protects their dependent data', async () => {
+it('privatizes projects and protects their dependent data', async () => {
   const owner = await http.register();
   const member = await http.register();
   const workspace = await http.createWorkspace(owner.cookie);
@@ -302,11 +296,58 @@ it('scopes projects to their workspaces and protects their dependent data', asyn
     name: 'Project',
     description: 'Release plan',
     workspaceId: workspace.id,
+    ownerId: owner.id,
+    role: 'owner',
+    archivedAt: null,
   });
-  expect(await (await http.request(projects, 'GET', member.cookie)).json()).toEqual([created]);
+  expect(await (await http.request(projects, 'GET', member.cookie)).json()).toEqual([]);
+  expect(await (await http.request(projects, 'GET', owner.cookie)).json()).toEqual([created]);
   expect(await (await http.request(path, 'GET', owner.cookie)).json()).toMatchObject({
     projectCount: 1,
   });
+  expect(await (await http.request(path, 'GET', member.cookie)).json()).toMatchObject({
+    projectCount: 0,
+  });
+  expect((await http.request(projects + '/' + created.id, 'GET', member.cookie)).status).toBe(404);
+  expect(
+    await http.db.prisma.taskStatus.findMany({
+      where: { projectId: created.id },
+      orderBy: { position: 'asc' },
+      select: { key: true, isDefault: true },
+    }),
+  ).toEqual([
+    { key: 'todo', isDefault: true },
+    { key: 'inProgress', isDefault: true },
+    { key: 'review', isDefault: true },
+    { key: 'done', isDefault: true },
+  ]);
+  expect(
+    await http.db.prisma.taskTag.findMany({
+      where: { projectId: created.id },
+      orderBy: { position: 'asc' },
+      select: { key: true },
+    }),
+  ).toEqual([{ key: 'design' }, { key: 'frontend' }, { key: 'backend' }, { key: 'research' }]);
+
+  const addMember = await http.request(
+    projects + '/' + created.id + '/members',
+    'POST',
+    owner.cookie,
+    {
+      userId: member.id,
+      role: 'member',
+    },
+  );
+  expect(addMember.status).toBe(201);
+  expect(await addMember.json()).toMatchObject({ userId: member.id, role: 'member' });
+  expect(await (await http.request(projects, 'GET', member.cookie)).json()).toEqual([
+    expect.objectContaining({ id: created.id, role: 'member' }),
+  ]);
+  expect(await (await http.request(path, 'GET', member.cookie)).json()).toMatchObject({
+    projectCount: 1,
+  });
+  expect((await http.request(projects + '/' + created.id, 'GET', member.cookie)).status).toBe(200);
+
   expect((await http.request(path, 'DELETE', owner.cookie)).status).toBe(409);
   expect(
     (
@@ -318,13 +359,23 @@ it('scopes projects to their workspaces and protects their dependent data', asyn
     ).status,
   ).toBe(404);
 
-  const status = await http.db.prisma.taskStatus.create({
-    data: { id: randomUUID(), projectId: created.id, name: 'Open', position: 0 },
+  const status = await http.db.prisma.taskStatus.findFirstOrThrow({
+    where: { projectId: created.id },
+    orderBy: { position: 'asc' },
+  });
+  const task = await http.db.prisma.task.create({
+    data: {
+      id: randomUUID(),
+      projectId: created.id,
+      statusId: status.id,
+      title: 'Blocking task',
+      createdBy: owner.id,
+    },
   });
   expect((await http.request(projects + '/' + created.id, 'DELETE', owner.cookie)).status).toBe(
     409,
   );
-  await http.db.prisma.taskStatus.delete({ where: { id: status.id } });
+  await http.db.prisma.task.delete({ where: { id: task.id } });
   expect((await http.request(projects + '/' + created.id, 'DELETE', member.cookie)).status).toBe(
     403,
   );

@@ -68,4 +68,13 @@ describe('auth middleware', () => {
       'http://api:4000/service/auth/refresh?source=profile',
     );
   });
+
+  it('rewrites My Work API requests to the configured API', () => {
+    vi.stubEnv('AUTH_API_URL', 'http://api:4000/service');
+    const request = new NextRequest('http://localhost:3000/api/my-work/tasks');
+
+    expect(middleware(request).headers.get('x-middleware-rewrite')).toBe(
+      'http://api:4000/service/my-work/tasks',
+    );
+  });
 });

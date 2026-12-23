@@ -45,6 +45,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:shared
       - run: pnpm --filter api test:workspaces
+      - run: pnpm --filter api test:tasks
 
   check:
     name: ${{ matrix.task }}

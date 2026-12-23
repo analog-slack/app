@@ -5,12 +5,13 @@ import { Test } from '@nestjs/testing';
 
 import { AppModule } from '../../app.module';
 import { PrismaService } from '../../prisma.service';
+import { StorageService } from '../../storage.service';
 import { openWorkspaceTestDb } from './workspaces-db';
 
-export async function openWorkspaceHttp() {
+export async function openWorkspaceHttp(options: { storage?: StorageService } = {}) {
   const db = await openWorkspaceTestDb();
   try {
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    const builder = Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue(db.prisma)
       .overrideProvider(ConfigService)
@@ -19,8 +20,11 @@ export async function openWorkspaceHttp() {
           AUTH_JWT_SECRET: randomUUID(),
           CORS_ORIGIN: 'http://localhost:3000',
         }),
-      )
-      .compile();
+      );
+    if (options.storage) {
+      builder.overrideProvider(StorageService).useValue(options.storage);
+    }
+    const module = await builder.compile();
     const app = module.createNestApplication({ logger: false });
     try {
       await app.listen(0, '127.0.0.1');

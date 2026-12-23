@@ -1,6 +1,7 @@
 import {
   getAuthProfileQueryKey,
   type WorkspaceInvitationDto,
+  type WorkspaceProjectDto,
   type WorkspaceMemberDto,
   type WorkspaceSummaryDto,
 } from '@packages/api';
@@ -276,6 +277,34 @@ describe('workspaces', () => {
     await user.click(screen.getByRole('button', { name: 'Вступить' }));
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith(ROUTES.WORKSPACE(workspace.id)),
+    );
+  });
+
+  it('links a project to its task board', async () => {
+    const project = {
+      id: 'project-web',
+      workspaceId: workspace.id,
+      name: 'Web',
+      description: 'Публичный сайт',
+      ownerId: workspace.ownerId,
+      role: 'owner',
+      createdAt: null,
+      updatedAt: null,
+      archivedAt: null,
+    } satisfies WorkspaceProjectDto;
+    installWorkspaceTransport(({ url, params }) => {
+      if (url === path) return { data: workspace };
+      if (url === path + '/members') return { data: members };
+      if (url === path + '/projects') return { data: params?.archived ? [] : [project] };
+      if (url === path + '/invitations') return { data: [] };
+      return { status: 404 };
+    });
+
+    renderWorkspace(<WorkspaceDetails id={workspace.id} />);
+
+    expect(await screen.findByRole('link', { name: /Web/ })).toHaveAttribute(
+      'href',
+      ROUTES.PROJECT_TASKS(workspace.id, project.id),
     );
   });
 });

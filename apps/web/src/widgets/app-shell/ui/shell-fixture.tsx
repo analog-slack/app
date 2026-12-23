@@ -52,7 +52,11 @@ export function ShellFixture({
               name,
               workspaceId: workspace.id,
               description: null,
+              ownerId: user.id,
+              role: 'owner',
               createdAt: null,
+              updatedAt: null,
+              archivedAt: null,
             }) satisfies WorkspaceProjectDto,
         ),
       );

@@ -82,14 +82,29 @@ export interface WorkspaceSummaryDto {
   projectCount: number;
 }
 
+export type WorkspaceProjectDtoRole =
+  (typeof WorkspaceProjectDtoRole)[keyof typeof WorkspaceProjectDtoRole];
+
+export const WorkspaceProjectDtoRole = {
+  owner: 'owner',
+  admin: 'admin',
+  member: 'member',
+} as const;
+
 export interface WorkspaceProjectDto {
   id: string;
   workspaceId: string;
   name: string;
   /** @nullable */
   description: string | null;
+  ownerId: string;
+  role: WorkspaceProjectDtoRole;
   /** @nullable */
   createdAt: string | null;
+  /** @nullable */
+  updatedAt: string | null;
+  /** @nullable */
+  archivedAt: string | null;
 }
 
 export interface CreateWorkspaceProjectDto {
@@ -216,6 +231,13 @@ export interface WorkspaceInvitationPreviewDto {
   workspaceId?: string;
   workspaceName?: string;
 }
+
+export type WorkspacesListProjectsParams = {
+  /**
+   * Return archived projects instead of active projects
+   */
+  archived?: boolean;
+};
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -659,16 +681,24 @@ export const useWorkspacesRemove = <TError = ErrorType<AuthErrorDto>, TContext =
   return useMutation(getWorkspacesRemoveMutationOptions(options), queryClient);
 };
 
-export const workspacesListProjects = (workspaceId: string, signal?: AbortSignal) => {
+export const workspacesListProjects = (
+  workspaceId: string,
+  params?: WorkspacesListProjectsParams,
+  signal?: AbortSignal,
+) => {
   return apiTransport<WorkspaceProjectDto[]>({
     url: `/workspaces/${workspaceId}/projects`,
     method: 'GET',
+    params,
     signal,
   });
 };
 
-export const getWorkspacesListProjectsQueryKey = (workspaceId: string) => {
-  return [`/workspaces/${workspaceId}/projects`] as const;
+export const getWorkspacesListProjectsQueryKey = (
+  workspaceId: string,
+  params?: WorkspacesListProjectsParams,
+) => {
+  return [`/workspaces/${workspaceId}/projects`, ...(params ? [params] : [])] as const;
 };
 
 export const getWorkspacesListProjectsQueryOptions = <
@@ -676,6 +706,7 @@ export const getWorkspacesListProjectsQueryOptions = <
   TError = ErrorType<AuthErrorDto>,
 >(
   workspaceId: string,
+  params?: WorkspacesListProjectsParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof workspacesListProjects>>, TError, TData>
@@ -684,10 +715,10 @@ export const getWorkspacesListProjectsQueryOptions = <
 ) => {
   const { query: queryOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getWorkspacesListProjectsQueryKey(workspaceId);
+  const queryKey = queryOptions?.queryKey ?? getWorkspacesListProjectsQueryKey(workspaceId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof workspacesListProjects>>> = ({ signal }) =>
-    workspacesListProjects(workspaceId, signal);
+    workspacesListProjects(workspaceId, params, signal);
 
   return {
     queryKey,
@@ -709,6 +740,7 @@ export function useWorkspacesListProjects<
   TError = ErrorType<AuthErrorDto>,
 >(
   workspaceId: string,
+  params: undefined | WorkspacesListProjectsParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof workspacesListProjects>>, TError, TData>
@@ -729,6 +761,7 @@ export function useWorkspacesListProjects<
   TError = ErrorType<AuthErrorDto>,
 >(
   workspaceId: string,
+  params?: WorkspacesListProjectsParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof workspacesListProjects>>, TError, TData>
@@ -749,6 +782,7 @@ export function useWorkspacesListProjects<
   TError = ErrorType<AuthErrorDto>,
 >(
   workspaceId: string,
+  params?: WorkspacesListProjectsParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof workspacesListProjects>>, TError, TData>
@@ -762,6 +796,7 @@ export function useWorkspacesListProjects<
   TError = ErrorType<AuthErrorDto>,
 >(
   workspaceId: string,
+  params?: WorkspacesListProjectsParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof workspacesListProjects>>, TError, TData>
@@ -769,7 +804,7 @@ export function useWorkspacesListProjects<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getWorkspacesListProjectsQueryOptions(workspaceId, options);
+  const queryOptions = getWorkspacesListProjectsQueryOptions(workspaceId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -856,81 +891,6 @@ export const useWorkspacesCreateProject = <TError = ErrorType<AuthErrorDto>, TCo
   TContext
 > => {
   return useMutation(getWorkspacesCreateProjectMutationOptions(options), queryClient);
-};
-
-export const workspacesRemoveProject = (
-  workspaceId: string,
-  projectId: string,
-  signal?: AbortSignal,
-) => {
-  return apiTransport<void>({
-    url: `/workspaces/${workspaceId}/projects/${projectId}`,
-    method: 'DELETE',
-    signal,
-  });
-};
-
-export const getWorkspacesRemoveProjectMutationKey = () => ['workspacesRemoveProject'] as const;
-
-export const getWorkspacesRemoveProjectMutationOptions = <
-  TError = ErrorType<AuthErrorDto>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof workspacesRemoveProject>>,
-    TError,
-    WorkspacesRemoveProjectMutationVariables,
-    TContext
-  >;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof workspacesRemoveProject>>,
-  TError,
-  WorkspacesRemoveProjectMutationVariables,
-  TContext
-> => {
-  const mutationKey = getWorkspacesRemoveProjectMutationKey();
-  const { mutation: mutationOptions } = options
-    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey } };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof workspacesRemoveProject>>,
-    WorkspacesRemoveProjectMutationVariables
-  > = (props) => {
-    const { workspaceId, projectId } = props ?? {};
-
-    return workspacesRemoveProject(workspaceId, projectId);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type WorkspacesRemoveProjectMutationResult = NonNullable<
-  Awaited<ReturnType<typeof workspacesRemoveProject>>
->;
-
-export type WorkspacesRemoveProjectMutationError = ErrorType<AuthErrorDto>;
-export type WorkspacesRemoveProjectMutationVariables = { workspaceId: string; projectId: string };
-
-export const useWorkspacesRemoveProject = <TError = ErrorType<AuthErrorDto>, TContext = unknown>(
-  options?: {
-    mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof workspacesRemoveProject>>,
-      TError,
-      WorkspacesRemoveProjectMutationVariables,
-      TContext
-    >;
-  },
-  queryClient?: QueryClient,
-): UseMutationResult<
-  Awaited<ReturnType<typeof workspacesRemoveProject>>,
-  TError,
-  WorkspacesRemoveProjectMutationVariables,
-  TContext
-> => {
-  return useMutation(getWorkspacesRemoveProjectMutationOptions(options), queryClient);
 };
 
 export const workspacesListMembers = (workspaceId: string, signal?: AbortSignal) => {

@@ -1,10 +1,10 @@
 import {
+  projectsDeleteProject,
   workspacesCreate,
   workspacesCreateInvitation,
   workspacesCreateProject,
   workspacesRemove,
   workspacesRemoveMember,
-  workspacesRemoveProject,
   workspacesRevokeInvitation,
   workspacesTransferOwnership,
   workspacesUpdate,
@@ -94,7 +94,7 @@ export async function submitAction(action: WorkspaceAction, values: ActionValues
     case 'addProject':
       return workspacesCreateProject(action.workspaceId, { name, description });
     case 'removeProject':
-      return workspacesRemoveProject(action.project.workspaceId, action.project.id);
+      return projectsDeleteProject(action.project.workspaceId, action.project.id);
     case 'createInvitation': {
       const days = expiration === 'custom' ? expiresInDays : expiration;
       return workspacesCreateInvitation(action.workspaceId, {

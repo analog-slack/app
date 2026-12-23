@@ -5,13 +5,13 @@ import {
   getWorkspacesListProjectsQueryKey,
   getWorkspacesListQueryKey,
 } from '@packages/api';
-import type { QueryClient } from '@tanstack/react-query';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 import type { WorkspaceAction } from '@/features/workspace-management';
 
 export async function refreshWorkspaceQueries(client: QueryClient, action: WorkspaceAction) {
   const list = getWorkspacesListQueryKey();
-  const invalidate = (queryKey: readonly string[]) => client.invalidateQueries({ queryKey });
+  const invalidate = (queryKey: QueryKey) => client.invalidateQueries({ queryKey });
 
   switch (action.kind) {
     case 'createWorkspace':

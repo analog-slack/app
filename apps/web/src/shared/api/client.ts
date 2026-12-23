@@ -43,7 +43,13 @@ function refreshAccessCookie() {
 
 apiClient.interceptors.request.use(async (config: SessionRequestConfig) => {
   const url = config.url ?? '';
-  if (url.startsWith('/auth/') || url === '/workspaces' || url.startsWith('/workspaces/')) {
+  if (
+    url.startsWith('/auth/') ||
+    url === '/workspaces' ||
+    url.startsWith('/workspaces/') ||
+    url === '/my-work' ||
+    url.startsWith('/my-work/')
+  ) {
     config.baseURL = '/api';
   }
   if (sessionChanges.has(config.url ?? '') || config.url === refreshPath) return config;

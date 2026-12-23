@@ -38,6 +38,7 @@ export function WorkspaceDetails({ id }: { id: string }) {
 function WorkspaceDetailsContent({ id }: { id: string }) {
   const { t, locale } = useI18n();
   const copy = t.workspaces;
+  const projectCopy = t.desk.project;
   const client = useQueryClient();
   const router = useRouter();
   const validId = z.uuid().safeParse(id).success;
@@ -47,15 +48,21 @@ function WorkspaceDetailsContent({ id }: { id: string }) {
   const membersQuery = useWorkspacesListMembers(id, {
     query: { enabled: Boolean(workspace), retry: false },
   });
-  const projectsQuery = useWorkspacesListProjects(id, {
+  const projectsQuery = useWorkspacesListProjects(id, undefined, {
     query: { enabled: Boolean(workspace), retry: false },
   });
+  const archivedProjectsQuery = useWorkspacesListProjects(
+    id,
+    { archived: true },
+    { query: { enabled: Boolean(workspace), retry: false } },
+  );
   const invitationsQuery = useWorkspacesListInvitations(id, {
     query: { enabled: manage, retry: false },
   });
   const workspaceMissing = !validId || getApiErrorStatus(workspaceQuery.error) === 404;
   const members = membersQuery.data;
   const projects = projectsQuery.data;
+  const archivedProjects = archivedProjectsQuery.data;
   const [action, setAction] = useState<WorkspaceAction | null>(null);
   const membersTitle = useRef<HTMLHeadingElement>(null);
   const invitationsTitle = useRef<HTMLHeadingElement>(null);
@@ -340,16 +347,24 @@ function WorkspaceDetailsContent({ id }: { id: string }) {
                     key={project.id}
                     className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
-                    <div className="flex min-w-0 gap-3">
+                    <Link
+                      href={ROUTES.PROJECT_TASKS(id, project.id)}
+                      className="flex min-w-0 flex-1 items-start gap-3 rounded-md p-2 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground">
                         <Folder aria-hidden="true" className="size-5" />
                       </span>
-                      <div className="min-w-0 space-y-0.5">
-                        <h3 className="wrap-break-word font-medium">{project.name}</h3>
+                      <span className="min-w-0 space-y-0.5">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="wrap-break-word font-medium">{project.name}</span>
+                          <span className="rounded-md bg-secondary px-2 py-1 text-xs font-medium text-secondary-foreground">
+                            {projectCopy.roles[project.role]}
+                          </span>
+                        </span>
                         {project.description && (
-                          <p className="wrap-break-word whitespace-pre-line text-sm text-muted-foreground">
+                          <span className="block wrap-break-word whitespace-pre-line text-sm text-muted-foreground">
                             {project.description}
-                          </p>
+                          </span>
                         )}
                         {project.createdAt && (
                           <time
@@ -359,9 +374,9 @@ function WorkspaceDetailsContent({ id }: { id: string }) {
                             {copy.createdAt(dateFormat.format(new Date(project.createdAt)))}
                           </time>
                         )}
-                      </div>
-                    </div>
-                    {manage && (
+                      </span>
+                    </Link>
+                    {project.role === 'owner' && (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -376,6 +391,59 @@ function WorkspaceDetailsContent({ id }: { id: string }) {
               </ul>
             )}
           </section>
+
+          {(archivedProjectsQuery.isError ||
+            archivedProjectsQuery.isPending ||
+            (archivedProjects?.length ?? 0) > 0) && (
+            <section
+              aria-labelledby="workspace-archived-projects"
+              className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground sm:p-6"
+            >
+              <h2 id="workspace-archived-projects" className="font-display text-xl font-semibold">
+                {projectCopy.archivedProjects}
+              </h2>
+              {archivedProjectsQuery.isPending || archivedProjectsQuery.isError ? (
+                <WorkspaceQueryState
+                  error={archivedProjectsQuery.isError}
+                  onRetry={() => void archivedProjectsQuery.refetch()}
+                />
+              ) : (
+                <ul className="divide-y divide-border">
+                  {archivedProjects?.map((project) => (
+                    <li
+                      key={project.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    >
+                      <Link
+                        href={ROUTES.PROJECT_TASKS(id, project.id)}
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground">
+                          <Folder aria-hidden="true" className="size-5" />
+                        </span>
+                        <span className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="wrap-break-word font-medium">{project.name}</span>
+                          <span className="rounded-md bg-secondary px-2 py-1 text-xs font-medium text-secondary-foreground">
+                            {projectCopy.archivedBadge}
+                          </span>
+                        </span>
+                      </Link>
+                      {project.role === 'owner' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => setAction({ kind: 'removeProject', project })}
+                        >
+                          {copy.actions.removeProject}
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
         </>
       )}
       {action && (

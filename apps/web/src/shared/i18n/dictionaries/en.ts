@@ -2,6 +2,8 @@ import { APP_NAME } from '@/shared/config';
 
 import type { Dictionary } from './ru';
 
+import { enDesk } from './desk';
+import { enMyWork } from './my-work';
 import { enWorkspaces } from './workspaces';
 
 export const en: Dictionary = {
@@ -24,9 +26,10 @@ export const en: Dictionary = {
   },
   shell: {
     account: 'Profile menu',
-    navigation: 'Project navigation',
+    navigation: 'Navigation',
     workspaceInfo: 'Workspace information',
     allWorkspaces: 'All workspaces',
+    tasks: 'Tasks',
     chats: { general: 'general', announcements: 'announcements', team: 'team' },
     chatPlaceholder: 'Chat messages will appear here',
   },
@@ -129,6 +132,8 @@ export const en: Dictionary = {
     tagline: 'Tasks and conversations in one place.',
   },
   workspaces: enWorkspaces,
+  desk: enDesk,
+  myWork: enMyWork,
   auth: {
     login: {
       title: 'Log in',

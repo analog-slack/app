@@ -1,4 +1,9 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
@@ -23,5 +28,25 @@ export class StorageService {
       }),
     );
     return key;
+  }
+
+  async read(key: string): Promise<Uint8Array> {
+    const result = await this.s3.send(
+      new GetObjectCommand({
+        Bucket: process.env.S3_BUCKET,
+        Key: key,
+      }),
+    );
+    if (!result.Body) throw new Error('Stored file is empty');
+    return result.Body.transformToByteArray();
+  }
+
+  async remove(key: string) {
+    await this.s3.send(
+      new DeleteObjectCommand({
+        Bucket: process.env.S3_BUCKET,
+        Key: key,
+      }),
+    );
   }
 }
