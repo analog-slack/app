@@ -1,8 +1,8 @@
 import type {
   BoardDto,
+  ProjectMemberDto,
   TaskDto,
   TaskTagDto,
-  WorkspaceMemberDto,
   WorkspaceProjectDto,
 } from '@packages/api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -25,9 +25,13 @@ const project: WorkspaceProjectDto = {
   workspaceId: 'workspace-design',
   name: 'Web',
   description: null,
+  ownerId: 'member-ada',
+  role: 'owner',
   createdAt: null,
+  updatedAt: null,
+  archivedAt: null,
 };
-const members: WorkspaceMemberDto[] = [
+const members: ProjectMemberDto[] = [
   {
     userId: 'member-ada',
     username: 'Ada Lovelace',
@@ -141,9 +145,12 @@ function parseRequestData(data: unknown): Record<string, unknown> {
 
 it('shows the API board of the selected project', { timeout: 30_000 }, async () => {
   installWorkspaceTransport(({ url, method }) => {
-    if (method === 'get' && url === `/workspaces/${project.workspaceId}/projects`)
-      return { data: [project] };
-    if (method === 'get' && url === `/workspaces/${project.workspaceId}/members`)
+    if (method === 'get' && url === `/workspaces/${project.workspaceId}/projects/${project.id}`)
+      return { data: project };
+    if (
+      method === 'get' &&
+      url === `/workspaces/${project.workspaceId}/projects/${project.id}/members`
+    )
       return { data: members };
     if (
       method === 'get' &&
@@ -166,8 +173,7 @@ it('shows the API board of the selected project', { timeout: 30_000 }, async () 
 
 it('explains when a project is not available', { timeout: 20_000 }, async () => {
   installWorkspaceTransport(({ url }) => {
-    if (url === `/workspaces/${project.workspaceId}/projects`) return { data: [] };
-    if (url === `/workspaces/${project.workspaceId}/members`) return { data: members };
+    if (url === `/workspaces/${project.workspaceId}/projects/${project.id}`) return { status: 404 };
     return { status: 404 };
   });
 
@@ -180,8 +186,10 @@ it('explains when a project is not available', { timeout: 20_000 }, async () => 
 it('opens a task from a board link', { timeout: 30_000 }, async () => {
   useSearchParams.mockReturnValue(new URLSearchParams('task=task-1'));
   installWorkspaceTransport(({ url }) => {
-    if (url === `/workspaces/${project.workspaceId}/projects`) return { data: [project] };
-    if (url === `/workspaces/${project.workspaceId}/members`) return { data: members };
+    if (url === `/workspaces/${project.workspaceId}/projects/${project.id}`)
+      return { data: project };
+    if (url === `/workspaces/${project.workspaceId}/projects/${project.id}/members`)
+      return { data: members };
     if (url === `/workspaces/${project.workspaceId}/projects/${project.id}/board`)
       return { data: makeBoard([initialTask]) };
     return { status: 404 };
@@ -201,9 +209,15 @@ it('creates a task through the API and refreshes the board', { timeout: 30_000 }
   let createdBody: Record<string, unknown> | undefined;
 
   installWorkspaceTransport((config: InternalAxiosRequestConfig) => {
-    if (config.method === 'get' && config.url === `/workspaces/${project.workspaceId}/projects`)
-      return { data: [project] };
-    if (config.method === 'get' && config.url === `/workspaces/${project.workspaceId}/members`)
+    if (
+      config.method === 'get' &&
+      config.url === `/workspaces/${project.workspaceId}/projects/${project.id}`
+    )
+      return { data: project };
+    if (
+      config.method === 'get' &&
+      config.url === `/workspaces/${project.workspaceId}/projects/${project.id}/members`
+    )
       return { data: members };
     if (
       config.method === 'get' &&

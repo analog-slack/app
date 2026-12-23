@@ -23,7 +23,11 @@ const project: WorkspaceProjectDto = {
   workspaceId: 'workspace-design',
   name: 'Web',
   description: null,
+  ownerId: 'member-ada',
+  role: 'owner',
   createdAt: null,
+  updatedAt: null,
+  archivedAt: null,
 };
 const assignees: TaskAssignee[] = [
   { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },
@@ -122,6 +126,28 @@ export const Default: Story = {
 };
 
 export const Empty: Story = {
+  render: (args) => <StatefulBoard {...args} />,
+};
+
+export const Member: Story = {
+  args: {
+    project: { ...project, role: 'member' },
+    tasks: createMockTasks(
+      dictionaries.ru.desk,
+      assignees.map((assignee) => assignee.id),
+    ),
+  },
+  render: (args) => <StatefulBoard {...args} />,
+};
+
+export const Archived: Story = {
+  args: {
+    project: { ...project, archivedAt: '2026-12-23T10:00:00.000Z' },
+    tasks: createMockTasks(
+      dictionaries.ru.desk,
+      assignees.map((assignee) => assignee.id),
+    ),
+  },
   render: (args) => <StatefulBoard {...args} />,
 };
 

@@ -23,6 +23,9 @@ export function createOpenApiDocument(app: INestApplication) {
       if (controller === 'TasksController' || controller === 'TaskAttachmentsController') {
         return `Tasks${operation}`;
       }
+      if (controller === 'ProjectsController' || controller === 'OwnedProjectsController') {
+        return `Projects${operation}`;
+      }
       if (controller === 'MyWorkController') return `MyWork${operation}`;
       return `${controller}_${method}${version ? `_${version}` : ''}`;
     },

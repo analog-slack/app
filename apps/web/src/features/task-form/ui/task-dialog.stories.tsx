@@ -63,6 +63,8 @@ export const Default: Story = {};
 
 export const Editing: Story = { args: { task } };
 
+export const ReadOnly: Story = { args: { task, readOnly: true } };
+
 const submit: Story['play'] = async ({ canvasElement, userEvent }) => {
   const body = within(canvasElement.ownerDocument.body);
   await userEvent.type(body.getByRole('textbox', { name: 'Название' }), 'Новая задача');

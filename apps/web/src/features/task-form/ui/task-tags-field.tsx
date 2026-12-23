@@ -13,11 +13,13 @@ export function TaskTagsField({
   onChange,
   availableTags,
   onCreateTag,
+  allowCreate = true,
 }: {
   value: string[];
   onChange: (value: string[]) => void;
   availableTags: TaskTagOption[];
   onCreateTag: (name: string) => Promise<TaskTagOption>;
+  allowCreate?: boolean;
 }) {
   const { t, locale } = useI18n();
   const copy = t.desk;
@@ -104,38 +106,40 @@ export function TaskTagsField({
           </Button>
         }
       />
-      <div
-        className="flex gap-2"
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-            event.preventDefault();
-            void addCustomTag();
-          }
-        }}
-      >
-        <Input
-          aria-label={copy.fields.newTag}
-          placeholder={copy.fields.newTagPlaceholder}
-          value={newTag}
-          maxLength={50}
-          autoComplete="off"
-          disabled={adding}
-          onChange={(next) => {
-            setNewTag(next);
-            setError(null);
+      {allowCreate && (
+        <div
+          className="flex gap-2"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+              event.preventDefault();
+              void addCustomTag();
+            }
           }}
-        />
-        <Button
-          type="button"
-          variant="secondary"
-          className="h-11 shrink-0"
-          loading={adding}
-          disabled={newTag.trim().length === 0}
-          onClick={() => void addCustomTag()}
         >
-          {copy.actions.addTag}
-        </Button>
-      </div>
+          <Input
+            aria-label={copy.fields.newTag}
+            placeholder={copy.fields.newTagPlaceholder}
+            value={newTag}
+            maxLength={50}
+            autoComplete="off"
+            disabled={adding}
+            onChange={(next) => {
+              setNewTag(next);
+              setError(null);
+            }}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-11 shrink-0"
+            loading={adding}
+            disabled={newTag.trim().length === 0}
+            onClick={() => void addCustomTag()}
+          >
+            {copy.actions.addTag}
+          </Button>
+        </div>
+      )}
       {error && <InlineError>{error}</InlineError>}
     </fieldset>
   );

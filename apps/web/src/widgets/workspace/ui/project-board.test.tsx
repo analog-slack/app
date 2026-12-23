@@ -29,7 +29,11 @@ const project: WorkspaceProjectDto = {
   workspaceId: 'workspace-design',
   name: 'Web',
   description: null,
+  ownerId: 'member-ada',
+  role: 'owner',
   createdAt: null,
+  updatedAt: null,
+  archivedAt: null,
 };
 const assignees: TaskAssignee[] = [
   { id: 'member-ada', username: 'Ada Lovelace', avatarUrl: null },
@@ -55,7 +59,7 @@ function applyMove(
   return columns.flatMap((column) => grouped.get(column.id) ?? []);
 }
 
-function BoardHarness() {
+function BoardHarness({ boardProject = project }: { boardProject?: WorkspaceProjectDto }) {
   const [tasks, setTasks] = useState<Task[]>(() =>
     createMockTasks(
       copy,
@@ -90,7 +94,7 @@ function BoardHarness() {
 
   return (
     <ProjectBoard
-      project={project}
+      project={boardProject}
       tasks={tasks}
       columns={columns}
       tags={tags}
@@ -112,10 +116,10 @@ function BoardHarness() {
   );
 }
 
-function renderBoard() {
+function renderBoard(boardProject?: WorkspaceProjectDto) {
   return render(
     <I18nProvider initialLocale="ru">
-      <BoardHarness />
+      <BoardHarness boardProject={boardProject} />
     </I18nProvider>,
   );
 }
@@ -437,3 +441,39 @@ it('returns focus to the task dialog opener', { timeout: 60_000 }, async () => {
   await user.keyboard('{Escape}');
   await waitFor(() => expect(createTask).toHaveFocus());
 });
+
+it(
+  'hides board settings for a member and makes an archived board read-only',
+  { timeout: 60_000 },
+  async () => {
+    const user = userEvent.setup();
+    const memberView = renderBoard({ ...project, role: 'member' });
+
+    expect(
+      screen.queryByRole('button', { name: copy.columnsSettings.action }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: copy.actions.createTask })).toBeInTheDocument();
+    memberView.unmount();
+
+    renderBoard({ ...project, archivedAt: '2026-12-23T10:00:00.000Z' });
+
+    expect(screen.queryByRole('button', { name: copy.actions.createTask })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: copy.columnsSettings.action }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: new RegExp(copy.actions.dragTask) }),
+    ).not.toBeInTheDocument();
+
+    const title = copy.mock.requirements.title;
+    const taskButton = screen.getByText(title).closest('button');
+    if (!taskButton) throw new Error('Archived task button not found');
+    await user.click(taskButton);
+    const dialog = await screen.findByRole('dialog', { name: copy.form.editTitle });
+    expect(within(dialog).getByRole('textbox', { name: copy.fields.title })).toBeDisabled();
+    expect(
+      within(dialog).queryByRole('button', { name: copy.actions.save }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).getByText(copy.project.readOnly)).toBeVisible();
+  },
+);

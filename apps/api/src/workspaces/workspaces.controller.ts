@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
   UsePipes,
   ValidationPipe,
@@ -28,6 +29,7 @@ import {
 } from '@nestjs/swagger';
 
 import { AuthErrorDto } from '../auth/auth.dto';
+import { ListWorkspaceProjectsQueryDto } from '../projects/projects.dto';
 import { WorkspaceActor, WorkspaceSessionGuard } from './workspace-session.guard';
 import {
   CreateWorkspaceDto,
@@ -112,8 +114,9 @@ export class WorkspacesController {
   listProjects(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
     @WorkspaceActor() actorId: string,
+    @Query() query: ListWorkspaceProjectsQueryDto,
   ) {
-    return this.workspaces.listProjects(workspaceId, actorId);
+    return this.workspaces.listProjects(workspaceId, actorId, query.archived ?? false);
   }
 
   @Post(':workspaceId/projects')
@@ -128,23 +131,6 @@ export class WorkspacesController {
     @Body() dto: CreateWorkspaceProjectDto,
   ) {
     return this.workspaces.createProject(workspaceId, actorId, dto);
-  }
-
-  @Delete(':workspaceId/projects/:projectId')
-  @HttpCode(204)
-  @ApiParam({ name: 'workspaceId', schema: { type: 'string', format: 'uuid' } })
-  @ApiParam({ name: 'projectId', schema: { type: 'string', format: 'uuid' } })
-  @ApiNoContentResponse()
-  @ApiBadRequestResponse({ type: AuthErrorDto })
-  @ApiForbiddenResponse({ type: AuthErrorDto })
-  @ApiNotFoundResponse({ type: AuthErrorDto })
-  @ApiConflictResponse({ type: AuthErrorDto })
-  removeProject(
-    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
-    @Param('projectId', ParseUUIDPipe) projectId: string,
-    @WorkspaceActor() actorId: string,
-  ) {
-    return this.workspaces.removeProject(workspaceId, actorId, projectId);
   }
 
   @Get(':workspaceId/members')

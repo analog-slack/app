@@ -34,6 +34,7 @@ import {
   Paperclip,
   Plus,
   SearchX,
+  Settings,
   Settings2,
   Tags,
   Users,
@@ -172,6 +173,7 @@ export interface ProjectBoardProps {
   onSaveColumns: (columns: BoardColumnInputDto[]) => Promise<void>;
   onCreateTag: (name: string) => Promise<TaskTagOption>;
   getAttachmentUrl?: (taskId: string, attachmentId: string) => string;
+  onManageProject?: () => void;
 }
 
 export function ProjectBoard({
@@ -187,6 +189,7 @@ export function ProjectBoard({
   onSaveColumns,
   onCreateTag,
   getAttachmentUrl,
+  onManageProject,
 }: ProjectBoardProps) {
   const { t, locale } = useI18n();
   const copy = t.desk;
@@ -208,6 +211,8 @@ export function ProjectBoard({
   const [tagFilters, setTagFilters] = useState<TaskTag[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null);
+  const readOnly = Boolean(project.archivedAt);
+  const canManageBoard = project.role !== 'member';
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -256,6 +261,7 @@ export function ProjectBoard({
   };
 
   function handleDragStart(event: DragStartEvent) {
+    if (readOnly) return;
     setActiveTaskId(String(event.active.id));
     setOverColumn(null);
   }
@@ -310,6 +316,7 @@ export function ProjectBoard({
   async function handleDragEnd(event: DragEndEvent) {
     setActiveTaskId(null);
     setOverColumn(null);
+    if (readOnly) return;
 
     const { active, over } = event;
     if (!over || active.id === over.id) return;
@@ -437,6 +444,11 @@ export function ProjectBoard({
             <p className="wrap-break-word text-sm text-muted-foreground">{project.name}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {onManageProject && (
+              <Button variant="outline" icon={Settings} onClick={onManageProject}>
+                {copy.project.manage}
+              </Button>
+            )}
             <div
               role="group"
               aria-label={copy.view.label}
@@ -461,22 +473,26 @@ export function ProjectBoard({
                 {copy.view.full}
               </Button>
             </div>
-            <Button
-              variant="outline"
-              icon={Settings2}
-              onClick={() => {
-                setColumnsError(null);
-                setColumnsDialogOpen(true);
-              }}
-            >
-              {copy.columnsSettings.action}
-            </Button>
-            <Button
-              icon={Plus}
-              onClick={() => setDialog({ kind: 'create', status: columns[0]?.id ?? 'todo' })}
-            >
-              {copy.actions.createTask}
-            </Button>
+            {canManageBoard && !readOnly && (
+              <Button
+                variant="outline"
+                icon={Settings2}
+                onClick={() => {
+                  setColumnsError(null);
+                  setColumnsDialogOpen(true);
+                }}
+              >
+                {copy.columnsSettings.action}
+              </Button>
+            )}
+            {!readOnly && (
+              <Button
+                icon={Plus}
+                onClick={() => setDialog({ kind: 'create', status: columns[0]?.id ?? 'todo' })}
+              >
+                {copy.actions.createTask}
+              </Button>
+            )}
           </div>
         </div>
 
@@ -576,6 +592,7 @@ export function ProjectBoard({
                 assigneeById={assigneeById}
                 view={view}
                 highlighted={overColumn === column.id}
+                readOnly={readOnly}
                 onEdit={(task) => setDialog({ kind: 'edit', task })}
               />
             ))}
@@ -596,6 +613,8 @@ export function ProjectBoard({
             }}
             onSubmit={saveTask}
             onCreateTag={onCreateTag}
+            allowCreateTag={canManageBoard && !readOnly}
+            readOnly={readOnly}
             getAttachmentUrl={getAttachmentUrl}
           />
         )}
@@ -656,6 +675,7 @@ function BoardColumn({
   assigneeById,
   view,
   highlighted,
+  readOnly,
   onEdit,
 }: {
   column: TaskColumn;
@@ -665,11 +685,12 @@ function BoardColumn({
   assigneeById: Map<string, TaskAssignee>;
   view: BoardView;
   highlighted: boolean;
+  readOnly: boolean;
   onEdit: (task: Task) => void;
 }) {
   const { t } = useI18n();
   const copy = t.desk;
-  const { setNodeRef } = useDroppable({ id: column.id });
+  const { setNodeRef } = useDroppable({ id: column.id, disabled: readOnly });
 
   return (
     <section
@@ -707,6 +728,7 @@ function BoardColumn({
                 assignee={task.assigneeId ? assigneeById.get(task.assigneeId) : undefined}
                 view={view}
                 onEdit={onEdit}
+                readOnly={readOnly}
               />
             ))
           )}
@@ -723,6 +745,7 @@ function TaskCard({
   assignee,
   view,
   onEdit,
+  readOnly,
 }: {
   task: Task;
   column: TaskColumn;
@@ -730,13 +753,15 @@ function TaskCard({
   assignee?: TaskAssignee;
   view: BoardView;
   onEdit: (task: Task) => void;
+  readOnly: boolean;
 }) {
   const { t } = useI18n();
   const copy = t.desk;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
+    disabled: readOnly,
   });
-  const dragHandle = (
+  const dragHandle = readOnly ? undefined : (
     <DragHandle
       size="sm"
       label={`${copy.actions.dragTask}: ${task.title}`}

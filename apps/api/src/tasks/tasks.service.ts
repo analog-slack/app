@@ -10,6 +10,7 @@ import {
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma.service';
+import { ProjectAccessService } from '../projects/project-access.service';
 import { StorageService } from '../storage.service';
 import { WorkspaceAccessService } from '../workspaces/workspace-access.service';
 import { TASK_ATTACHMENT_MAX_BYTES, TASK_ATTACHMENT_MAX_COUNT } from './defaults';
@@ -174,13 +175,21 @@ export class TasksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: WorkspaceAccessService,
+    private readonly projects: ProjectAccessService,
     private readonly storage: StorageService,
   ) {}
 
   async getBoard(workspaceId: string, projectId: string, actorId: string): Promise<BoardDto> {
     return this.prisma.$transaction(
       async (tx) => {
-        const project = await this.requireProject(tx, workspaceId, projectId, actorId);
+        const project = await this.requireProject(
+          tx,
+          workspaceId,
+          projectId,
+          actorId,
+          'member',
+          false,
+        );
         return this.boardInTransaction(tx, project);
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -190,7 +199,7 @@ export class TasksService {
   async listTags(workspaceId: string, projectId: string, actorId: string): Promise<TaskTagDto[]> {
     return this.prisma.$transaction(
       async (tx) => {
-        await this.requireProject(tx, workspaceId, projectId, actorId);
+        await this.requireProject(tx, workspaceId, projectId, actorId, 'member', false);
         const tags = await tx.taskTag.findMany({
           where: { projectId },
           orderBy: [{ position: 'asc' }, { name: 'asc' }],
@@ -208,7 +217,7 @@ export class TasksService {
     dto: CreateTaskTagDto,
   ): Promise<TaskTagDto> {
     return this.access.withWorkspaceLock(workspaceId, async (tx) => {
-      await this.requireProject(tx, workspaceId, projectId, actorId);
+      await this.requireProject(tx, workspaceId, projectId, actorId, 'admin', true);
       const duplicate = await tx.taskTag.findFirst({
         where: {
           projectId,
@@ -244,12 +253,12 @@ export class TasksService {
     dto: CreateTaskDto,
   ): Promise<TaskDto> {
     return this.access.withWorkspaceLock(workspaceId, async (tx) => {
-      await this.requireProject(tx, workspaceId, projectId, actorId);
+      await this.requireProject(tx, workspaceId, projectId, actorId, 'member', true);
       const status = dto.statusId
         ? await this.requireStatus(tx, projectId, dto.statusId)
         : await this.defaultStatus(tx, projectId);
       const assigneeId = dto.assigneeId ?? null;
-      if (assigneeId) await this.validateAssignee(tx, workspaceId, assigneeId);
+      if (assigneeId) await this.validateAssignee(tx, projectId, assigneeId);
       const tagIds = dto.tagIds ? await this.validateTagIds(tx, projectId, dto.tagIds) : [];
       const isBlocked = dto.isBlocked ?? false;
       const blockedReason = this.resolveBlockedReason(isBlocked, dto.blockedReason);
@@ -320,7 +329,7 @@ export class TasksService {
     dto: UpdateTaskDto,
   ): Promise<TaskDto> {
     return this.access.withWorkspaceLock(workspaceId, async (tx) => {
-      await this.requireProject(tx, workspaceId, projectId, actorId);
+      await this.requireProject(tx, workspaceId, projectId, actorId, 'member', true);
       const existing = await tx.task.findFirst({
         where: { id: taskId, projectId },
         include: taskInclude,
@@ -351,7 +360,7 @@ export class TasksService {
       const replaceChecklist = dto.checklist !== undefined && dto.checklist !== null;
 
       if (nextAssigneeId && dto.assigneeId !== undefined) {
-        await this.validateAssignee(tx, workspaceId, nextAssigneeId);
+        await this.validateAssignee(tx, projectId, nextAssigneeId);
       }
 
       const now = new Date();
@@ -438,7 +447,14 @@ export class TasksService {
     dto: MoveTaskDto,
   ): Promise<TaskDto> {
     return this.access.withWorkspaceLock(workspaceId, async (tx) => {
-      const project = await this.requireProject(tx, workspaceId, projectId, actorId);
+      const project = await this.requireProject(
+        tx,
+        workspaceId,
+        projectId,
+        actorId,
+        'member',
+        true,
+      );
       if (project.boardVersion !== dto.expectedVersion) {
         throw new ConflictException('Board has been updated; reload the board');
       }
@@ -482,7 +498,7 @@ export class TasksService {
     dto: UpdateBoardColumnsDto,
   ): Promise<BoardDto> {
     return this.access.withWorkspaceLock(workspaceId, async (tx) => {
-      await this.requireProject(tx, workspaceId, projectId, actorId);
+      await this.requireProject(tx, workspaceId, projectId, actorId, 'admin', true);
       const statuses = await tx.taskStatus.findMany({
         where: { projectId },
         orderBy: { position: 'asc' },
@@ -564,6 +580,8 @@ export class TasksService {
           where: {
             assigneeId: actorId,
             project: {
+              archivedAt: null,
+              members: { some: { userId: actorId } },
               workspace: {
                 members: { some: { userId: actorId } },
               },
@@ -586,7 +604,7 @@ export class TasksService {
     file: TaskUploadFile | undefined,
   ): Promise<TaskAttachmentDto> {
     return this.access.withWorkspaceLock(workspaceId, async (tx) => {
-      await this.requireProject(tx, workspaceId, projectId, actorId);
+      await this.requireProject(tx, workspaceId, projectId, actorId, 'member', true);
       await this.requireTask(tx, projectId, taskId);
       if (!file) throw new BadRequestException('File is required');
       if (file.originalname.length === 0 || file.originalname.length > 255) {
@@ -636,7 +654,7 @@ export class TasksService {
   ): Promise<{ attachment: TaskAttachmentDto; data: Buffer }> {
     const attachment = await this.prisma.$transaction(
       async (tx) => {
-        await this.requireProject(tx, workspaceId, projectId, actorId);
+        await this.requireProject(tx, workspaceId, projectId, actorId, 'member', false);
         await this.requireTask(tx, projectId, taskId);
         const found = await tx.taskAttachment.findFirst({
           where: { id: attachmentId, taskId },
@@ -658,7 +676,7 @@ export class TasksService {
     actorId: string,
   ): Promise<void> {
     await this.access.withWorkspaceLock(workspaceId, async (tx) => {
-      await this.requireProject(tx, workspaceId, projectId, actorId);
+      await this.requireProject(tx, workspaceId, projectId, actorId, 'member', true);
       await this.requireTask(tx, projectId, taskId);
       const attachment = await tx.taskAttachment.findFirst({
         where: { id: attachmentId, taskId },
@@ -713,14 +731,16 @@ export class TasksService {
     workspaceId: string,
     projectId: string,
     actorId: string,
+    minRole: 'member' | 'admin' | 'owner' = 'member',
+    write = false,
   ) {
-    await this.access.requireMembership(workspaceId, actorId, tx);
-    const project = await tx.project.findFirst({
-      where: { id: projectId, workspaceId },
-      select: { id: true, boardVersion: true },
-    });
-    if (!project) throw new NotFoundException('Project not found');
-    return project;
+    const access =
+      minRole === 'owner'
+        ? this.projects.requireOwner(tx, workspaceId, projectId, actorId, write)
+        : minRole === 'admin'
+          ? this.projects.requireAdmin(tx, workspaceId, projectId, actorId, write)
+          : this.projects.requireMember(tx, workspaceId, projectId, actorId, write);
+    return (await access).project;
   }
 
   private async requireTask(tx: Prisma.TransactionClient, projectId: string, taskId: string) {
@@ -754,14 +774,18 @@ export class TasksService {
 
   private async validateAssignee(
     tx: Prisma.TransactionClient,
-    workspaceId: string,
+    projectId: string,
     assigneeId: string,
   ) {
-    const membership = await tx.workspaceMember.findUnique({
-      where: { workspaceId_userId: { workspaceId, userId: assigneeId } },
+    const membership = await tx.projectMember.findFirst({
+      where: {
+        projectId,
+        userId: assigneeId,
+        project: { workspace: { members: { some: { userId: assigneeId } } } },
+      },
       select: { id: true },
     });
-    if (!membership) throw new BadRequestException('Assignee must be a workspace member');
+    if (!membership) throw new BadRequestException('Assignee must be a project member');
   }
 
   private async validateTagIds(

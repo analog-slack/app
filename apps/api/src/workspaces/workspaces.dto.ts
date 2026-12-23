@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { WorkspaceMemberRole } from '@prisma/client';
+import { type ProjectMemberRole, WorkspaceMemberRole } from '@prisma/client';
 import { IsEnum, IsString, IsUUID, Length, Matches, ValidateIf } from 'class-validator';
 
 import { workspaceRoles, type WorkspaceRole } from './workspace-access.service';
@@ -75,8 +75,20 @@ export class WorkspaceProjectDto {
   @ApiProperty({ type: String, nullable: true })
   description: string | null;
 
+  @ApiProperty({ format: 'uuid' })
+  ownerId: string;
+
+  @ApiProperty({ enum: ['owner', 'admin', 'member'] })
+  role: ProjectMemberRole;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   createdAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  updatedAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  archivedAt: string | null;
 }
 
 export class WorkspaceMemberDto {

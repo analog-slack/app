@@ -3,6 +3,8 @@
 import {
   getMyWorkListQueryKey,
   getTasksBoardQueryKey,
+  useProjectsGetProject,
+  useProjectsListMembers,
   useTasksBoard,
   useTasksCreateTag,
   useTasksCreateTask,
@@ -11,8 +13,6 @@ import {
   useTasksUpdateColumns,
   useTasksUpdateTask,
   useTasksUploadAttachment,
-  useWorkspacesListMembers,
-  useWorkspacesListProjects,
   type BoardColumnInputDto,
   type BoardDto,
 } from '@packages/api';
@@ -31,12 +31,13 @@ import {
   type TaskTagOption,
 } from '@/entities/task';
 import type { TaskFormValues } from '@/features/task-form';
+import { getApiErrorStatus } from '@/shared/api';
 import { ROUTES } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
 import { Button, EmptyState, ErrorState, InlineError, Skeleton } from '@/shared/ui';
 
 import { applyBoardMove, type BoardMove } from '../model/board-cache';
-import { WorkspaceQueryState } from './workspace-query-state';
+import { ProjectManagementDialog } from './project-management-dialog';
 
 const ProjectBoard = dynamic(
   () => import('./project-board').then((module) => module.ProjectBoard),
@@ -57,11 +58,14 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
   const copy = t.desk;
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
-  const projectsQuery = useWorkspacesListProjects(workspaceId, { query: { retry: false } });
-  const membersQuery = useWorkspacesListMembers(workspaceId, { query: { retry: false } });
-  const projects = projectsQuery.data;
+  const projectQuery = useProjectsGetProject(workspaceId, projectId, {
+    query: { retry: false },
+  });
+  const project = projectQuery.data;
+  const membersQuery = useProjectsListMembers(workspaceId, projectId, {
+    query: { enabled: Boolean(project), retry: false },
+  });
   const members = membersQuery.data;
-  const project = projects?.find((item) => item.id === projectId);
   const boardQuery = useTasksBoard(workspaceId, projectId, {
     query: { enabled: Boolean(project), retry: false },
   });
@@ -73,6 +77,7 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
   const uploadAttachmentMutation = useTasksUploadAttachment();
   const removeAttachmentMutation = useTasksRemoveAttachment();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [manageOpen, setManageOpen] = useState(false);
   const boardKey = getTasksBoardQueryKey(workspaceId, projectId);
   const board = useMemo(
     () => (boardQuery.data ? boardFromDto(boardQuery.data) : undefined),
@@ -80,14 +85,29 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
   );
   const openTaskId = searchParams?.get('task') ?? null;
 
-  if (!projects || !members || projectsQuery.isError || membersQuery.isError) {
+  if (projectQuery.isPending) return <ProjectBoardSkeleton />;
+
+  if (projectQuery.isError) {
+    if (getApiErrorStatus(projectQuery.error) === 404) {
+      return (
+        <EmptyState
+          icon={SquareKanban}
+          title={copy.board.projectNotFound}
+          description={copy.board.projectNotFoundHint}
+          action={
+            <Button asChild variant="outline">
+              <Link href={ROUTES.WORKSPACE(workspaceId)}>{copy.board.backToWorkspace}</Link>
+            </Button>
+          }
+        />
+      );
+    }
     return (
-      <WorkspaceQueryState
-        error={projectsQuery.isError || membersQuery.isError}
-        onRetry={() => {
-          void projectsQuery.refetch();
-          void membersQuery.refetch();
-        }}
+      <ErrorState
+        message={copy.project.errors.load}
+        retryLabel={t.auth.retry}
+        loading={projectQuery.isFetching}
+        onRetry={() => void projectQuery.refetch()}
       />
     );
   }
@@ -106,6 +126,19 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
       />
     );
   }
+
+  if (membersQuery.isError) {
+    return (
+      <ErrorState
+        message={copy.project.errors.load}
+        retryLabel={t.auth.retry}
+        loading={membersQuery.isFetching}
+        onRetry={() => void membersQuery.refetch()}
+      />
+    );
+  }
+
+  if (!members) return <ProjectBoardSkeleton />;
 
   if (boardQuery.isError) {
     return (
@@ -270,6 +303,14 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
 
   return (
     <>
+      {project.archivedAt && (
+        <p
+          role="status"
+          className="mb-3 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground"
+        >
+          {copy.project.archivedBanner}
+        </p>
+      )}
       {actionError && <InlineError>{actionError}</InlineError>}
       <ProjectBoard
         key={project.id}
@@ -285,7 +326,15 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
         onSaveColumns={handleSaveColumns}
         onCreateTag={handleCreateTag}
         getAttachmentUrl={getAttachmentUrl}
+        onManageProject={project.role !== 'member' ? () => setManageOpen(true) : undefined}
       />
+      {manageOpen && (
+        <ProjectManagementDialog
+          workspaceId={workspaceId}
+          project={project}
+          onOpenChange={setManageOpen}
+        />
+      )}
     </>
   );
 }

@@ -376,6 +376,15 @@ it('returns assigned tasks from all accessible workspaces for My Work', async ()
   });
   const project = await createProject(owner.cookie, workspace.id);
   const paths = projectPaths(workspace.id, project.id);
+  await http.db.prisma.projectMember.createMany({
+    data: [actor, colleague].map((member) => ({
+      id: randomUUID(),
+      projectId: project.id,
+      userId: member.id,
+      role: 'member',
+      joinedAt: new Date(),
+    })),
+  });
   await createTask(paths, owner.cookie, { title: 'Actor task', assigneeId: actor.id });
   await createTask(paths, owner.cookie, { title: 'Colleague task', assigneeId: colleague.id });
 
@@ -391,6 +400,15 @@ it('returns assigned tasks from all accessible workspaces for My Work', async ()
   });
   const secondProject = await createProject(secondOwner.cookie, secondWorkspace.id);
   const secondPaths = projectPaths(secondWorkspace.id, secondProject.id);
+  await http.db.prisma.projectMember.create({
+    data: {
+      id: randomUUID(),
+      projectId: secondProject.id,
+      userId: actor.id,
+      role: 'member',
+      joinedAt: new Date(),
+    },
+  });
   await createTask(secondPaths, secondOwner.cookie, {
     title: 'Second workspace task',
     assigneeId: actor.id,

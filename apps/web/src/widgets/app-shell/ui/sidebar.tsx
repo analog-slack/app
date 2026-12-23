@@ -108,7 +108,7 @@ export function Sidebar({ workspaceId, onNavigate }: SidebarProps) {
 function ProjectList({ workspaceId, onNavigate }: SidebarProps & { workspaceId: string }) {
   const { t } = useI18n();
   const { projectId, chatId } = useParams<{ projectId?: string; chatId?: string }>() ?? {};
-  const projects = useWorkspacesListProjects(workspaceId, { query });
+  const projects = useWorkspacesListProjects(workspaceId, undefined, { query });
 
   return (
     <div className="min-h-0 space-y-2 overflow-y-auto">

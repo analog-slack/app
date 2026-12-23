@@ -23,6 +23,7 @@ model User {
   createdTeams        Team[]                @relation("TeamCreator")
   teamMembers         TeamMember[]
   createdProjects     Project[]             @relation("ProjectCreator")
+  ownedProjects       Project[]             @relation("ProjectOwner")
   projectMembers      ProjectMember[]
   createdChannels     Channel[]             @relation("ChannelCreator")
   channelMembers      ChannelMember[]
@@ -150,32 +151,44 @@ model Project {
   teamId       String?         @map("team_id") @db.Uuid
   name         String          @db.VarChar(150)
   description  String?
-  createdBy    String          @map("created_by") @db.Uuid
-  boardVersion Int             @default(1) @map("board_version")
-  createdAt    DateTime?       @map("created_at") @db.Timestamp(6)
-  updatedAt    DateTime?       @map("updated_at") @db.Timestamp(6)
-  workspace    Workspace       @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  team         Team?           @relation(fields: [teamId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  creator      User            @relation("ProjectCreator", fields: [createdBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  createdBy    String              @map("created_by") @db.Uuid
+  ownerId      String              @map("owner_id") @db.Uuid
+  archivedAt   DateTime?           @map("archived_at") @db.Timestamp(6)
+  boardVersion Int                 @default(1) @map("board_version")
+  createdAt    DateTime?           @map("created_at") @db.Timestamp(6)
+  updatedAt    DateTime?           @map("updated_at") @db.Timestamp(6)
+  workspace    Workspace           @relation(fields: [workspaceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  team         Team?               @relation(fields: [teamId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  creator      User                @relation("ProjectCreator", fields: [createdBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  owner        User                @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   members      ProjectMember[]
   channels     Channel[]
   taskStatuses TaskStatus[]
   taskTags     TaskTag[]
   tasks        Task[]
 
+  @@index([ownerId])
+  @@index([workspaceId, archivedAt])
   @@map("projects")
 }
 
+enum ProjectMemberRole {
+  owner
+  admin
+  member
+}
+
 model ProjectMember {
-  id        String    @id @db.Uuid
-  projectId String    @map("project_id") @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  role      String?   @default("member") @db.VarChar(30)
-  joinedAt  DateTime? @map("joined_at") @db.Timestamp(6)
-  project   Project   @relation(fields: [projectId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  user      User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id        String            @id @db.Uuid
+  projectId String            @map("project_id") @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  role      ProjectMemberRole @default(member)
+  joinedAt  DateTime?         @map("joined_at") @db.Timestamp(6)
+  project   Project           @relation(fields: [projectId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user      User              @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([projectId, userId])
+  @@index([userId])
   @@map("project_members")
 }
 

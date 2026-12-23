@@ -35,6 +35,8 @@ export interface TaskDialogProps {
   onSubmit: (values: TaskFormValues) => void | Promise<void>;
   onCreateTag: (name: string) => Promise<TaskTagOption>;
   getAttachmentUrl?: (taskId: string, attachmentId: string) => string;
+  allowCreateTag?: boolean;
+  readOnly?: boolean;
 }
 
 export function TaskDialog({
@@ -48,6 +50,8 @@ export function TaskDialog({
   onSubmit,
   onCreateTag,
   getAttachmentUrl,
+  allowCreateTag = true,
+  readOnly = false,
 }: TaskDialogProps) {
   const { t } = useI18n();
   const copy = t.desk;
@@ -112,7 +116,7 @@ export function TaskDialog({
                 {task ? copy.form.editTitle : copy.form.createTitle}
               </Modal.Title>
               <Modal.Description className="mt-2 text-sm text-muted-foreground">
-                {copy.form.description}
+                {readOnly ? copy.project.readOnly : copy.form.description}
               </Modal.Description>
             </div>
             <Modal.Close asChild>
@@ -121,41 +125,75 @@ export function TaskDialog({
           </div>
 
           <form noValidate onSubmit={save} className="mt-5 space-y-4">
-            <Controller
-              control={control}
-              name="title"
-              render={({ field }) => (
-                <TextField
-                  label={copy.fields.title}
-                  error={errors.title?.message}
-                  maxLength={255}
-                  required
-                  {...field}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="description"
-              render={({ field }) => (
-                <Textarea
-                  label={copy.fields.description}
-                  error={errors.description?.message}
-                  maxLength={2000}
-                  rows={4}
-                  {...field}
-                />
-              )}
-            />
-            <div className="grid gap-4 sm:grid-cols-2">
+            <fieldset disabled={readOnly} className="space-y-4">
               <Controller
                 control={control}
-                name="status"
+                name="title"
                 render={({ field }) => (
-                  <Select label={copy.fields.status} error={errors.status?.message} {...field}>
-                    {columns.map((column) => (
-                      <option key={column.id} value={column.id}>
-                        {getTaskColumnTitle(column, copy)}
+                  <TextField
+                    label={copy.fields.title}
+                    error={errors.title?.message}
+                    maxLength={255}
+                    required
+                    {...field}
+                  />
+                )}
+              />
+              <Controller
+                control={control}
+                name="description"
+                render={({ field }) => (
+                  <Textarea
+                    label={copy.fields.description}
+                    error={errors.description?.message}
+                    maxLength={2000}
+                    rows={4}
+                    {...field}
+                  />
+                )}
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Controller
+                  control={control}
+                  name="status"
+                  render={({ field }) => (
+                    <Select label={copy.fields.status} error={errors.status?.message} {...field}>
+                      {columns.map((column) => (
+                        <option key={column.id} value={column.id}>
+                          {getTaskColumnTitle(column, copy)}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                />
+                <Controller
+                  control={control}
+                  name="priority"
+                  render={({ field }) => (
+                    <Select label={copy.fields.priority} {...field}>
+                      {TASK_PRIORITIES.map((priority) => (
+                        <option key={priority} value={priority}>
+                          {copy.priorities[priority]}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                />
+              </div>
+              <Controller
+                control={control}
+                name="assigneeId"
+                render={({ field }) => (
+                  <Select
+                    label={copy.fields.assignee}
+                    value={field.value ?? ''}
+                    onBlur={field.onBlur}
+                    onChange={(value) => field.onChange(value === '' ? null : value)}
+                  >
+                    <option value="">{copy.unassigned}</option>
+                    {assignees.map((assignee) => (
+                      <option key={assignee.id} value={assignee.id}>
+                        {assignee.username}
                       </option>
                     ))}
                   </Select>
@@ -163,115 +201,84 @@ export function TaskDialog({
               />
               <Controller
                 control={control}
-                name="priority"
+                name="dueDate"
                 render={({ field }) => (
-                  <Select label={copy.fields.priority} {...field}>
-                    {TASK_PRIORITIES.map((priority) => (
-                      <option key={priority} value={priority}>
-                        {copy.priorities[priority]}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              />
-            </div>
-            <Controller
-              control={control}
-              name="assigneeId"
-              render={({ field }) => (
-                <Select
-                  label={copy.fields.assignee}
-                  value={field.value ?? ''}
-                  onBlur={field.onBlur}
-                  onChange={(value) => field.onChange(value === '' ? null : value)}
-                >
-                  <option value="">{copy.unassigned}</option>
-                  {assignees.map((assignee) => (
-                    <option key={assignee.id} value={assignee.id}>
-                      {assignee.username}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            />
-            <Controller
-              control={control}
-              name="dueDate"
-              render={({ field }) => (
-                <DateField
-                  label={copy.fields.dueDate}
-                  error={errors.dueDate?.message}
-                  value={field.value ?? ''}
-                  onBlur={field.onBlur}
-                  onChange={field.onChange}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="tagIds"
-              render={({ field }) => (
-                <TaskTagsField
-                  availableTags={availableTags}
-                  value={field.value}
-                  onChange={field.onChange}
-                  onCreateTag={onCreateTag}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="checklist"
-              render={({ field }) => (
-                <TaskChecklistField value={field.value} onChange={field.onChange} />
-              )}
-            />
-            <Controller
-              control={control}
-              name="attachments"
-              render={({ field }) => (
-                <TaskAttachmentsField
-                  value={field.value}
-                  onChange={field.onChange}
-                  getDownloadUrl={
-                    task && getAttachmentUrl
-                      ? (attachment) => getAttachmentUrl(task.id, attachment.id)
-                      : undefined
-                  }
-                />
-              )}
-            />
-            <div className="grid gap-2">
-              <Controller
-                control={control}
-                name="isBlocked"
-                render={({ field }) => (
-                  <Checkbox
-                    label={copy.fields.blockTask}
-                    checked={field.value}
+                  <DateField
+                    label={copy.fields.dueDate}
+                    error={errors.dueDate?.message}
+                    value={field.value ?? ''}
+                    onBlur={field.onBlur}
                     onChange={field.onChange}
                   />
                 )}
               />
-              {isBlocked && (
+              <Controller
+                control={control}
+                name="tagIds"
+                render={({ field }) => (
+                  <TaskTagsField
+                    availableTags={availableTags}
+                    value={field.value}
+                    onChange={field.onChange}
+                    onCreateTag={onCreateTag}
+                    allowCreate={allowCreateTag}
+                  />
+                )}
+              />
+              <Controller
+                control={control}
+                name="checklist"
+                render={({ field }) => (
+                  <TaskChecklistField value={field.value} onChange={field.onChange} />
+                )}
+              />
+              <Controller
+                control={control}
+                name="attachments"
+                render={({ field }) => (
+                  <TaskAttachmentsField
+                    value={field.value}
+                    onChange={field.onChange}
+                    getDownloadUrl={
+                      task && getAttachmentUrl
+                        ? (attachment) => getAttachmentUrl(task.id, attachment.id)
+                        : undefined
+                    }
+                  />
+                )}
+              />
+              <div className="grid gap-2">
                 <Controller
                   control={control}
-                  name="blockedReason"
+                  name="isBlocked"
                   render={({ field }) => (
-                    <Textarea
-                      label={copy.fields.blockedReason}
-                      error={errors.blockedReason?.message}
-                      placeholder={copy.fields.blockedReasonPlaceholder}
-                      maxLength={500}
-                      rows={2}
-                      value={field.value ?? ''}
-                      onBlur={field.onBlur}
+                    <Checkbox
+                      label={copy.fields.blockTask}
+                      checked={field.value}
                       onChange={field.onChange}
                     />
                   )}
                 />
-              )}
-            </div>
+                {isBlocked && (
+                  <Controller
+                    control={control}
+                    name="blockedReason"
+                    render={({ field }) => (
+                      <Textarea
+                        label={copy.fields.blockedReason}
+                        error={errors.blockedReason?.message}
+                        placeholder={copy.fields.blockedReasonPlaceholder}
+                        maxLength={500}
+                        rows={2}
+                        value={field.value ?? ''}
+                        onBlur={field.onBlur}
+                        onChange={field.onChange}
+                      />
+                    )}
+                  />
+                )}
+              </div>
+            </fieldset>
 
             {errors.root?.message && (
               <p role="alert" className="text-sm text-destructive">
@@ -286,11 +293,13 @@ export function TaskDialog({
                 onClick={() => onOpenChange(false)}
                 disabled={isSubmitting}
               >
-                {copy.actions.cancel}
+                {readOnly ? copy.actions.close : copy.actions.cancel}
               </Button>
-              <Button type="submit" loading={isSubmitting}>
-                {copy.actions.save}
-              </Button>
+              {!readOnly && (
+                <Button type="submit" loading={isSubmitting}>
+                  {copy.actions.save}
+                </Button>
+              )}
             </div>
           </form>
         </Modal.Content>

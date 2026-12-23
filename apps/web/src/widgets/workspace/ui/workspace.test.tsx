@@ -286,12 +286,16 @@ describe('workspaces', () => {
       workspaceId: workspace.id,
       name: 'Web',
       description: 'Публичный сайт',
+      ownerId: workspace.ownerId,
+      role: 'owner',
       createdAt: null,
+      updatedAt: null,
+      archivedAt: null,
     } satisfies WorkspaceProjectDto;
-    installWorkspaceTransport(({ url }) => {
+    installWorkspaceTransport(({ url, params }) => {
       if (url === path) return { data: workspace };
       if (url === path + '/members') return { data: members };
-      if (url === path + '/projects') return { data: [project] };
+      if (url === path + '/projects') return { data: params?.archived ? [] : [project] };
       if (url === path + '/invitations') return { data: [] };
       return { status: 404 };
     });
