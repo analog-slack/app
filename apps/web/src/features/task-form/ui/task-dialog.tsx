@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as Modal from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { ArrowRightLeft, X } from 'lucide-react';
 import { type SubmitEvent, useMemo } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
@@ -37,6 +37,7 @@ export interface TaskDialogProps {
   getAttachmentUrl?: (taskId: string, attachmentId: string) => string;
   allowCreateTag?: boolean;
   readOnly?: boolean;
+  onRequestTransfer?: (task: Task) => void;
 }
 
 export function TaskDialog({
@@ -52,6 +53,7 @@ export function TaskDialog({
   getAttachmentUrl,
   allowCreateTag = true,
   readOnly = false,
+  onRequestTransfer,
 }: TaskDialogProps) {
   const { t } = useI18n();
   const copy = t.desk;
@@ -287,6 +289,17 @@ export function TaskDialog({
             )}
 
             <div className="flex flex-wrap justify-end gap-2">
+              {task && onRequestTransfer && !readOnly && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  icon={ArrowRightLeft}
+                  onClick={() => onRequestTransfer(task)}
+                  disabled={isSubmitting}
+                >
+                  {copy.actions.transferTask}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"

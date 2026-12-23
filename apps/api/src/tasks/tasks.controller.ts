@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
   UsePipes,
   ValidationPipe,
@@ -29,12 +30,14 @@ import {
 import { AuthErrorDto } from '../auth/auth.dto';
 import { WorkspaceActor, WorkspaceSessionGuard } from '../workspaces/workspace-session.guard';
 import {
+  BoardTasksQueryDto,
   BoardDto,
   CreateTaskDto,
   CreateTaskTagDto,
   MoveTaskDto,
   TaskDto,
   TaskTagDto,
+  TransferTaskDto,
   UpdateBoardColumnsDto,
   UpdateTaskDto,
 } from './tasks.dto';
@@ -59,8 +62,9 @@ export class TasksController {
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @WorkspaceActor() actorId: string,
+    @Query() query: BoardTasksQueryDto,
   ) {
-    return this.tasks.getBoard(workspaceId, projectId, actorId);
+    return this.tasks.getBoard(workspaceId, projectId, actorId, query);
   }
 
   @Get(':workspaceId/projects/:projectId/tags')
@@ -148,6 +152,26 @@ export class TasksController {
     @Body() dto: MoveTaskDto,
   ) {
     return this.tasks.moveTask(workspaceId, projectId, taskId, actorId, dto);
+  }
+
+  @Post(':workspaceId/projects/:projectId/tasks/:taskId/transfer')
+  @HttpCode(200)
+  @ApiParam({ name: 'workspaceId', schema: { type: 'string', format: 'uuid' } })
+  @ApiParam({ name: 'projectId', schema: { type: 'string', format: 'uuid' } })
+  @ApiParam({ name: 'taskId', schema: { type: 'string', format: 'uuid' } })
+  @ApiOkResponse({ type: TaskDto })
+  @ApiBadRequestResponse({ type: AuthErrorDto })
+  @ApiForbiddenResponse({ type: AuthErrorDto })
+  @ApiNotFoundResponse({ type: AuthErrorDto })
+  @ApiConflictResponse({ type: AuthErrorDto })
+  transferTask(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('taskId', ParseUUIDPipe) taskId: string,
+    @WorkspaceActor() actorId: string,
+    @Body() dto: TransferTaskDto,
+  ) {
+    return this.tasks.transferTask(workspaceId, projectId, taskId, actorId, dto);
   }
 
   @Put(':workspaceId/projects/:projectId/columns')

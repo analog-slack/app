@@ -2355,6 +2355,93 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive task title search",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignees",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated assignee ids; use __unassigned__ for tasks without an assignee",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "priorities",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated priorities: low, medium, high",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dueDates",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated due date filters: overdue, today, week, later, none",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tags",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated task tag ids",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "position",
+              "type": "string",
+              "enum": ["position", "title", "priority", "dueDate", "createdAt", "updatedAt"]
+            }
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "type": "string",
+              "enum": ["asc", "desc"]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -2837,6 +2924,118 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/MoveTaskDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "tags": ["tasks"]
+      }
+    },
+    "/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/transfer": {
+      "post": {
+        "operationId": "TasksTransferTask",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferTaskDto"
               }
             }
           }
@@ -4159,9 +4358,34 @@
             "items": {
               "$ref": "#/components/schemas/TaskTagDto"
             }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 1
           }
         },
-        "required": ["version", "columns", "tasks", "tags"]
+        "required": [
+          "version",
+          "columns",
+          "tasks",
+          "tags",
+          "total",
+          "page",
+          "pageSize",
+          "totalPages"
+        ]
       },
       "CreateTaskTagDto": {
         "type": "object",
@@ -4315,6 +4539,21 @@
           }
         },
         "required": ["statusId", "position", "expectedVersion"]
+      },
+      "TransferTaskDto": {
+        "type": "object",
+        "properties": {
+          "targetProjectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "copy": {
+            "type": "boolean",
+            "default": false,
+            "description": "Create a copy instead of moving the task"
+          }
+        },
+        "required": ["targetProjectId"]
       },
       "BoardColumnInputDto": {
         "type": "object",

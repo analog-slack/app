@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event';
 import type { InternalAxiosRequestConfig } from 'axios';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/shared/i18n';
+import { dictionaries, I18nProvider } from '@/shared/i18n';
 
 import { ProjectTasks } from './project-tasks';
 import { installWorkspaceTransport } from './workspace-fixture-transport';
@@ -19,6 +19,7 @@ import { installWorkspaceTransport } from './workspace-fixture-transport';
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
 const useSearchParams = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => router, useSearchParams }));
+const copy = dictionaries.ru.desk;
 
 const project: WorkspaceProjectDto = {
   id: 'project-web',
@@ -109,6 +110,10 @@ function makeBoard(tasks: TaskDto[], version = 1): BoardDto {
     ],
     tags,
     tasks: [...tasks].sort((left, right) => left.position - right.position),
+    total: tasks.length,
+    page: 1,
+    pageSize: 50,
+    totalPages: 1,
   };
 }
 
@@ -270,4 +275,165 @@ it('creates a task through the API and refreshes the board', { timeout: 30_000 }
     priority: 'medium',
   });
   expect(boardVersion).toBe(2);
+});
+
+it('applies board filters, sorting and pagination on the server', { timeout: 60_000 }, async () => {
+  const user = userEvent.setup();
+  const allTasks = Array.from({ length: 11 }, (_, index) =>
+    makeTask({
+      id: `server-task-${index + 1}`,
+      title: `Server task ${String(index + 1).padStart(2, '0')}`,
+      statusId: 'status-todo',
+      position: index,
+      assigneeId: null,
+      assignee: null,
+    }),
+  );
+  let lastParams: Record<string, unknown> = {};
+
+  installWorkspaceTransport((config: InternalAxiosRequestConfig) => {
+    if (
+      config.method === 'get' &&
+      config.url === `/workspaces/${project.workspaceId}/projects/${project.id}`
+    )
+      return { data: project };
+    if (
+      config.method === 'get' &&
+      config.url === `/workspaces/${project.workspaceId}/projects/${project.id}/members`
+    )
+      return { data: members };
+    if (
+      config.method === 'get' &&
+      config.url === `/workspaces/${project.workspaceId}/projects/${project.id}/board`
+    ) {
+      const params = (config.params ?? {}) as Record<string, unknown>;
+      lastParams = params;
+      const search = typeof params.search === 'string' ? params.search.toLowerCase() : '';
+      const filtered = allTasks.filter((task) => task.title.toLowerCase().includes(search));
+      const page = typeof params.page === 'number' ? params.page : 1;
+      const pageSize = typeof params.pageSize === 'number' ? params.pageSize : 50;
+      const start = (page - 1) * pageSize;
+      return {
+        data: {
+          ...makeBoard(filtered.slice(start, start + pageSize), 1),
+          total: filtered.length,
+          page,
+          pageSize,
+          totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)),
+        },
+      };
+    }
+    return { status: 404 };
+  });
+
+  renderTasks();
+
+  expect(
+    await screen.findByRole('heading', { name: 'Доска задач' }, { timeout: 15_000 }),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Server task 01')).toBeVisible();
+  expect(screen.getAllByRole('button', { name: new RegExp(copy.actions.dragTask) })).toHaveLength(
+    11,
+  );
+
+  await user.selectOptions(screen.getByRole('combobox', { name: copy.pagination.pageSize }), '10');
+  expect(await screen.findByText(/Страница 1 из 2/)).toBeInTheDocument();
+  expect(screen.getByText(/Всего задач: 11/)).toBeInTheDocument();
+  expect(screen.queryByText('Server task 11')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: new RegExp(copy.actions.dragTask) })).toBeNull();
+  expect(screen.getByText(copy.pagination.dragDisabled)).toBeVisible();
+  expect(lastParams.pageSize).toBe(10);
+  expect(lastParams.page).toBe(1);
+
+  await user.click(screen.getByRole('button', { name: copy.pagination.next }));
+  expect(await screen.findByText(/Страница 2 из 2/)).toBeInTheDocument();
+  expect(screen.getByText('Server task 11')).toBeVisible();
+  expect(screen.queryByText('Server task 01')).not.toBeInTheDocument();
+  expect(lastParams.page).toBe(2);
+
+  await user.type(screen.getByRole('searchbox', { name: copy.filters.search }), '11');
+  await waitFor(() => expect(lastParams.search).toBe('11'));
+  expect(await screen.findByText(/Страница 1 из 1/)).toBeInTheDocument();
+  expect(screen.getByText('Server task 11')).toBeVisible();
+  expect(screen.queryByText('Server task 01')).not.toBeInTheDocument();
+  expect(lastParams.page).toBe(1);
+  expect(lastParams.search).toBe('11');
+  expect(screen.getByText(copy.pagination.dragDisabled)).toBeVisible();
+});
+
+it('moves a task through the owned-projects transfer dialog', { timeout: 60_000 }, async () => {
+  const user = userEvent.setup();
+  let transferBody: Record<string, unknown> | undefined;
+  let moved = false;
+
+  installWorkspaceTransport((config: InternalAxiosRequestConfig) => {
+    if (
+      config.method === 'get' &&
+      config.url === `/workspaces/${project.workspaceId}/projects/${project.id}`
+    )
+      return { data: project };
+    if (
+      config.method === 'get' &&
+      config.url === `/workspaces/${project.workspaceId}/projects/${project.id}/members`
+    )
+      return { data: members };
+    if (config.method === 'get' && config.url === '/projects/owned') {
+      return {
+        data: [
+          {
+            id: project.id,
+            name: project.name,
+            workspaceId: project.workspaceId,
+            workspaceName: 'Design',
+            workspaceSlug: 'design',
+          },
+          {
+            id: 'project-mobile',
+            name: 'Mobile',
+            workspaceId: 'workspace-mobile',
+            workspaceName: 'Mobile team',
+            workspaceSlug: 'mobile',
+          },
+        ],
+      };
+    }
+    if (
+      config.method === 'get' &&
+      config.url === `/workspaces/${project.workspaceId}/projects/${project.id}/board`
+    )
+      return { data: makeBoard(moved ? [] : [initialTask], 1) };
+    if (
+      config.method === 'post' &&
+      config.url ===
+        `/workspaces/${project.workspaceId}/projects/${project.id}/tasks/${initialTask.id}/transfer`
+    ) {
+      transferBody = parseRequestData(config.data);
+      moved = true;
+      return {
+        data: { ...initialTask, projectId: 'project-mobile', statusId: 'status-mobile-todo' },
+      };
+    }
+    return { status: 404 };
+  });
+
+  renderTasks();
+
+  const taskTitle = await screen.findByText(initialTask.title);
+  const taskButton = taskTitle.closest('button');
+  if (!taskButton) throw new Error('Task button not found');
+  await user.click(taskButton);
+  const taskDialog = await screen.findByRole('dialog', { name: copy.form.editTitle });
+  await user.click(within(taskDialog).getByRole('button', { name: copy.actions.transferTask }));
+
+  const transferDialog = await screen.findByRole('dialog', { name: copy.transfer.title });
+  const targetSelect = await within(transferDialog).findByRole('combobox', {
+    name: copy.transfer.project,
+  });
+  await user.selectOptions(targetSelect, 'project-mobile');
+  await user.click(within(transferDialog).getByRole('button', { name: copy.actions.moveTask }));
+
+  await waitFor(() => expect(transferBody).toBeDefined());
+  expect(transferBody).toEqual({ targetProjectId: 'project-mobile', copy: false });
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText(initialTask.title)).not.toBeInTheDocument());
 });

@@ -11,6 +11,8 @@ import {
   IsString,
   IsUUID,
   Length,
+  Max,
+  MaxLength,
   Matches,
   Min,
   ValidateNested,
@@ -18,6 +20,19 @@ import {
 
 export const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export const TASK_DUE_DATE_FILTERS = ['overdue', 'today', 'week', 'later', 'none'] as const;
+export type TaskDueDateFilter = (typeof TASK_DUE_DATE_FILTERS)[number];
+export const TASK_BOARD_SORTS = [
+  'position',
+  'title',
+  'priority',
+  'dueDate',
+  'createdAt',
+  'updatedAt',
+] as const;
+export type TaskBoardSort = (typeof TASK_BOARD_SORTS)[number];
+export const TASK_SORT_ORDERS = ['asc', 'desc'] as const;
+export type TaskSortOrder = (typeof TASK_SORT_ORDERS)[number];
 
 const TASK_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -116,6 +131,81 @@ export class MoveTaskDto {
   @IsInt()
   @Min(1)
   expectedVersion: number;
+}
+
+export class TransferTaskDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  targetProjectId: string;
+
+  @ApiPropertyOptional({ default: false, description: 'Create a copy instead of moving the task' })
+  @IsOptional()
+  @IsBoolean()
+  copy?: boolean;
+}
+
+export class BoardTasksQueryDto {
+  @ApiPropertyOptional({ maxLength: 255, description: 'Case-insensitive task title search' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  search?: string;
+
+  @ApiPropertyOptional({
+    description: 'Comma-separated assignee ids; use __unassigned__ for tasks without an assignee',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  assignees?: string;
+
+  @ApiPropertyOptional({
+    description: 'Comma-separated priorities: low, medium, high',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  priorities?: string;
+
+  @ApiPropertyOptional({
+    description: 'Comma-separated due date filters: overdue, today, week, later, none',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  dueDates?: string;
+
+  @ApiPropertyOptional({ description: 'Comma-separated task tag ids' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  tags?: string;
+
+  @ApiPropertyOptional({ enum: TASK_BOARD_SORTS, default: 'position' })
+  @IsOptional()
+  @IsIn(TASK_BOARD_SORTS)
+  sort?: TaskBoardSort;
+
+  @ApiPropertyOptional({ enum: TASK_SORT_ORDERS, default: 'asc' })
+  @IsOptional()
+  @IsIn(TASK_SORT_ORDERS)
+  order?: TaskSortOrder;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 100, default: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number;
 }
 
 export class BoardColumnInputDto {
@@ -334,4 +424,16 @@ export class BoardDto {
 
   @ApiProperty({ type: [TaskTagDto] })
   tags: TaskTagDto[];
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  total: number;
+
+  @ApiProperty({ type: 'integer', minimum: 1 })
+  page: number;
+
+  @ApiProperty({ type: 'integer', minimum: 1 })
+  pageSize: number;
+
+  @ApiProperty({ type: 'integer', minimum: 1 })
+  totalPages: number;
 }

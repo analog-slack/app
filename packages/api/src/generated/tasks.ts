@@ -109,6 +109,14 @@ export interface BoardDto {
   columns: TaskStatusDto[];
   tasks: TaskDto[];
   tags: TaskTagDto[];
+  /** @minimum 0 */
+  total: number;
+  /** @minimum 1 */
+  page: number;
+  /** @minimum 1 */
+  pageSize: number;
+  /** @minimum 1 */
+  totalPages: number;
 }
 
 export interface AuthErrorDto {
@@ -213,6 +221,12 @@ export interface MoveTaskDto {
   expectedVersion: number;
 }
 
+export interface TransferTaskDto {
+  targetProjectId: string;
+  /** Create a copy instead of moving the task */
+  copy?: boolean;
+}
+
 export interface BoardColumnInputDto {
   id?: string;
   /**
@@ -286,6 +300,59 @@ export interface MyWorkTaskDto {
   project: TaskProjectRefDto;
 }
 
+export type TasksBoardParams = {
+  /**
+   * Case-insensitive task title search
+   * @maxLength 255
+   */
+  search?: string;
+  /**
+   * Comma-separated assignee ids; use __unassigned__ for tasks without an assignee
+   */
+  assignees?: string;
+  /**
+   * Comma-separated priorities: low, medium, high
+   */
+  priorities?: string;
+  /**
+   * Comma-separated due date filters: overdue, today, week, later, none
+   */
+  dueDates?: string;
+  /**
+   * Comma-separated task tag ids
+   */
+  tags?: string;
+  sort?: TasksBoardSort;
+  order?: TasksBoardOrder;
+  /**
+   * @minimum 1
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  pageSize?: number;
+};
+
+export type TasksBoardSort = (typeof TasksBoardSort)[keyof typeof TasksBoardSort];
+
+export const TasksBoardSort = {
+  position: 'position',
+  title: 'title',
+  priority: 'priority',
+  dueDate: 'dueDate',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+} as const;
+
+export type TasksBoardOrder = (typeof TasksBoardOrder)[keyof typeof TasksBoardOrder];
+
+export const TasksBoardOrder = {
+  asc: 'asc',
+  desc: 'desc',
+} as const;
+
 export type TasksUploadAttachmentBody = {
   file: Blob | File;
 };
@@ -309,16 +376,29 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const tasksBoard = (workspaceId: string, projectId: string, signal?: AbortSignal) => {
+export const tasksBoard = (
+  workspaceId: string,
+  projectId: string,
+  params?: TasksBoardParams,
+  signal?: AbortSignal,
+) => {
   return apiTransport<BoardDto>({
     url: `/workspaces/${workspaceId}/projects/${projectId}/board`,
     method: 'GET',
+    params,
     signal,
   });
 };
 
-export const getTasksBoardQueryKey = (workspaceId: string, projectId: string) => {
-  return [`/workspaces/${workspaceId}/projects/${projectId}/board`] as const;
+export const getTasksBoardQueryKey = (
+  workspaceId: string,
+  projectId: string,
+  params?: TasksBoardParams,
+) => {
+  return [
+    `/workspaces/${workspaceId}/projects/${projectId}/board`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getTasksBoardQueryOptions = <
@@ -327,16 +407,17 @@ export const getTasksBoardQueryOptions = <
 >(
   workspaceId: string,
   projectId: string,
+  params?: TasksBoardParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof tasksBoard>>, TError, TData>>;
   },
 ) => {
   const { query: queryOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getTasksBoardQueryKey(workspaceId, projectId);
+  const queryKey = queryOptions?.queryKey ?? getTasksBoardQueryKey(workspaceId, projectId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof tasksBoard>>> = ({ signal }) =>
-    tasksBoard(workspaceId, projectId, signal);
+    tasksBoard(workspaceId, projectId, params, signal);
 
   return {
     queryKey,
@@ -361,6 +442,7 @@ export function useTasksBoard<
 >(
   workspaceId: string,
   projectId: string,
+  params: undefined | TasksBoardParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof tasksBoard>>, TError, TData>> &
       Pick<
@@ -380,6 +462,7 @@ export function useTasksBoard<
 >(
   workspaceId: string,
   projectId: string,
+  params?: TasksBoardParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof tasksBoard>>, TError, TData>> &
       Pick<
@@ -399,6 +482,7 @@ export function useTasksBoard<
 >(
   workspaceId: string,
   projectId: string,
+  params?: TasksBoardParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof tasksBoard>>, TError, TData>>;
   },
@@ -411,12 +495,13 @@ export function useTasksBoard<
 >(
   workspaceId: string,
   projectId: string,
+  params?: TasksBoardParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof tasksBoard>>, TError, TData>>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getTasksBoardQueryOptions(workspaceId, projectId, options);
+  const queryOptions = getTasksBoardQueryOptions(workspaceId, projectId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -867,6 +952,90 @@ export const useTasksMoveTask = <TError = ErrorType<AuthErrorDto>, TContext = un
   TContext
 > => {
   return useMutation(getTasksMoveTaskMutationOptions(options), queryClient);
+};
+
+export const tasksTransferTask = (
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  transferTaskDto: BodyType<TransferTaskDto>,
+  signal?: AbortSignal,
+) => {
+  return apiTransport<TaskDto>({
+    url: `/workspaces/${workspaceId}/projects/${projectId}/tasks/${taskId}/transfer`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    data: transferTaskDto,
+    signal,
+  });
+};
+
+export const getTasksTransferTaskMutationKey = () => ['tasksTransferTask'] as const;
+
+export const getTasksTransferTaskMutationOptions = <
+  TError = ErrorType<AuthErrorDto>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof tasksTransferTask>>,
+    TError,
+    TasksTransferTaskMutationVariables,
+    TContext
+  >;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof tasksTransferTask>>,
+  TError,
+  TasksTransferTaskMutationVariables,
+  TContext
+> => {
+  const mutationKey = getTasksTransferTaskMutationKey();
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof tasksTransferTask>>,
+    TasksTransferTaskMutationVariables
+  > = (props) => {
+    const { workspaceId, projectId, taskId, data } = props ?? {};
+
+    return tasksTransferTask(workspaceId, projectId, taskId, data);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type TasksTransferTaskMutationResult = NonNullable<
+  Awaited<ReturnType<typeof tasksTransferTask>>
+>;
+export type TasksTransferTaskMutationBody = BodyType<TransferTaskDto>;
+export type TasksTransferTaskMutationError = ErrorType<AuthErrorDto>;
+export type TasksTransferTaskMutationVariables = {
+  workspaceId: string;
+  projectId: string;
+  taskId: string;
+  data: BodyType<TransferTaskDto>;
+};
+
+export const useTasksTransferTask = <TError = ErrorType<AuthErrorDto>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof tasksTransferTask>>,
+      TError,
+      TasksTransferTaskMutationVariables,
+      TContext
+    >;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof tasksTransferTask>>,
+  TError,
+  TasksTransferTaskMutationVariables,
+  TContext
+> => {
+  return useMutation(getTasksTransferTaskMutationOptions(options), queryClient);
 };
 
 export const tasksUpdateColumns = (

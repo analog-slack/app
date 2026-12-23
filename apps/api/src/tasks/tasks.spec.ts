@@ -457,6 +457,367 @@ it('returns assigned tasks from all accessible workspaces for My Work', async ()
   );
 });
 
+it('copies and moves tasks between owned projects with mapping and reset rules', async () => {
+  const owner = await http.register();
+  const workspace = await http.createWorkspace(owner.cookie);
+  const sourceProject = await createProject(owner.cookie, workspace.id);
+  const targetProject = await createProject(owner.cookie, workspace.id);
+  const source = projectPaths(workspace.id, sourceProject.id);
+  const targetPaths = projectPaths(workspace.id, targetProject.id);
+  const sourceBoard = await getBoard(source, owner.cookie);
+  const targetBoard = await getBoard(targetPaths, owner.cookie);
+  const sourceProgress = columnByKey(sourceBoard, 'inProgress');
+  const targetProgress = columnByKey(targetBoard, 'inProgress');
+  const designTag = tagByKey(sourceBoard, 'design');
+
+  const customTagResponse = await http.request(source.tags, 'POST', owner.cookie, {
+    name: 'Urgent',
+  });
+  expect(customTagResponse.status).toBe(201);
+  const customTag: TaskTagDto = await customTagResponse.json();
+  const created = await createTask(source, owner.cookie, {
+    title: 'Transfer me',
+    description: 'Details to keep',
+    statusId: sourceProgress.id,
+    priority: 'high',
+    assigneeId: owner.id,
+    dueDate: '2026-12-31',
+    tagIds: [designTag.id, customTag.id],
+    checklist: [
+      { title: 'First', done: true },
+      { title: 'Second', done: false },
+    ],
+    isBlocked: true,
+    blockedReason: 'Waiting for access',
+  });
+  await http.db.prisma.taskAttachment.create({
+    data: {
+      id: randomUUID(),
+      taskId: created.id,
+      uploadedBy: owner.id,
+      name: 'spec.txt',
+      size: 4,
+      mimeType: 'text/plain',
+      storageKey: `tasks/${created.id}/${randomUUID()}`,
+      createdAt: new Date(),
+    },
+  });
+  const sourceBefore = await getBoard(source, owner.cookie);
+  const targetBefore = await getBoard(targetPaths, owner.cookie);
+
+  const copyResponse = await http.request(
+    `${source.tasks}/${created.id}/transfer`,
+    'POST',
+    owner.cookie,
+    {
+      targetProjectId: targetProject.id,
+      copy: true,
+    },
+  );
+  expect(copyResponse.status).toBe(200);
+  const copied: TaskDto = await copyResponse.json();
+  expect(copied.id).not.toBe(created.id);
+  expect(copied).toMatchObject({
+    projectId: targetProject.id,
+    statusId: targetProgress.id,
+    title: 'Transfer me',
+    description: 'Details to keep',
+    priority: 'high',
+    dueDate: '2026-12-31',
+    isBlocked: true,
+    blockedReason: 'Waiting for access',
+    assigneeId: null,
+    assignee: null,
+    createdBy: owner.id,
+    attachments: [],
+  });
+  expect(copied.tags.map((tag) => tag.name).sort()).toEqual(['Urgent', 'Дизайн'].sort());
+  expect(copied.tags.find((tag) => tag.key === 'design')?.id).toBe(
+    tagByKey(targetBefore, 'design').id,
+  );
+  expect(copied.tags.find((tag) => tag.name === 'Urgent')?.id).not.toBe(customTag.id);
+  expect(copied.checklist.map(({ title, done }) => ({ title, done }))).toEqual([
+    { title: 'First', done: true },
+    { title: 'Second', done: false },
+  ]);
+  expect(copied.checklist.map((item) => item.id)).not.toEqual(
+    created.checklist.map((item) => item.id),
+  );
+
+  const sourceAfterCopy = await getBoard(source, owner.cookie);
+  const targetAfterCopy = await getBoard(targetPaths, owner.cookie);
+  expect(sourceAfterCopy.tasks.some((task) => task.id === created.id)).toBe(true);
+  expect(sourceAfterCopy.version).toBe(sourceBefore.version);
+  expect(targetAfterCopy.version).toBe(targetBefore.version + 1);
+  expect(targetAfterCopy.tasks.find((task) => task.id === copied.id)).toBeDefined();
+  expect(targetAfterCopy.tags.some((tag) => tag.key === null && tag.name === 'Urgent')).toBe(true);
+  expect(await http.db.prisma.taskHistory.count({ where: { taskId: copied.id } })).toBe(1);
+
+  const moveResponse = await http.request(
+    `${source.tasks}/${created.id}/transfer`,
+    'POST',
+    owner.cookie,
+    {
+      targetProjectId: targetProject.id,
+    },
+  );
+  expect(moveResponse.status).toBe(200);
+  const moved: TaskDto = await moveResponse.json();
+  expect(moved).toMatchObject({
+    id: created.id,
+    projectId: targetProject.id,
+    statusId: targetProgress.id,
+    assigneeId: null,
+    assignee: null,
+    title: 'Transfer me',
+  });
+  expect(moved.attachments).toHaveLength(1);
+  expect(moved.attachments[0].name).toBe('spec.txt');
+  expect(moved.checklist.map((item) => item.id)).toEqual(created.checklist.map((item) => item.id));
+  expect(moved.tags.find((tag) => tag.key === 'design')?.id).toBe(
+    tagByKey(targetAfterCopy, 'design').id,
+  );
+
+  const sourceAfterMove = await getBoard(source, owner.cookie);
+  const targetAfterMove = await getBoard(targetPaths, owner.cookie);
+  expect(sourceAfterMove.tasks.some((task) => task.id === created.id)).toBe(false);
+  expect(targetAfterMove.tasks.some((task) => task.id === created.id)).toBe(true);
+  expect(sourceAfterMove.version).toBe(sourceAfterCopy.version + 1);
+  expect(targetAfterMove.version).toBe(targetAfterCopy.version + 1);
+
+  const history = await http.db.prisma.taskHistory.findMany({
+    where: { taskId: created.id },
+    select: { fieldName: true, oldValue: true, newValue: true },
+  });
+  expect(history).toEqual(
+    expect.arrayContaining([
+      { fieldName: 'projectId', oldValue: sourceProject.id, newValue: targetProject.id },
+      { fieldName: 'statusId', oldValue: sourceProgress.id, newValue: targetProgress.id },
+      { fieldName: 'assigneeId', oldValue: owner.id, newValue: null },
+    ]),
+  );
+});
+
+it('rejects invalid task transfer targets', async () => {
+  const owner = await http.register();
+  const admin = await http.register();
+  const workspace = await http.createWorkspace(owner.cookie);
+  await http.db.prisma.workspaceMember.create({
+    data: { id: randomUUID(), workspaceId: workspace.id, userId: admin.id, role: 'admin' },
+  });
+  const sourceProject = await createProject(owner.cookie, workspace.id);
+  const source = projectPaths(workspace.id, sourceProject.id);
+  const task = await createTask(source, owner.cookie, { title: 'Stays here' });
+  const foreignProject = await createProject(admin.cookie, workspace.id);
+  const archivedProject = await createProject(owner.cookie, workspace.id);
+  const archiveResponse = await http.request(
+    `/workspaces/${workspace.id}/projects/${archivedProject.id}/archive`,
+    'POST',
+    owner.cookie,
+  );
+  expect(archiveResponse.status).toBe(200);
+
+  const toForeign = await http.request(
+    `${source.tasks}/${task.id}/transfer`,
+    'POST',
+    owner.cookie,
+    {
+      targetProjectId: foreignProject.id,
+    },
+  );
+  expect(toForeign.status).toBe(404);
+  const toArchived = await http.request(
+    `${source.tasks}/${task.id}/transfer`,
+    'POST',
+    owner.cookie,
+    {
+      targetProjectId: archivedProject.id,
+    },
+  );
+  expect(toArchived.status).toBe(409);
+  const toSame = await http.request(`${source.tasks}/${task.id}/transfer`, 'POST', owner.cookie, {
+    targetProjectId: sourceProject.id,
+  });
+  expect(toSame.status).toBe(400);
+  const missing = await http.request(`${source.tasks}/${task.id}/transfer`, 'POST', owner.cookie, {
+    targetProjectId: randomUUID(),
+  });
+  expect(missing.status).toBe(404);
+  expect((await getBoard(source, owner.cookie)).tasks.some((item) => item.id === task.id)).toBe(
+    true,
+  );
+});
+
+it('filters, sorts and paginates board tasks on the server', async () => {
+  const { owner, workspace, project, paths } = await setupProject();
+  const teammate = await http.register();
+  await http.db.prisma.workspaceMember.create({
+    data: { id: randomUUID(), workspaceId: workspace.id, userId: teammate.id },
+  });
+  await http.db.prisma.projectMember.create({
+    data: {
+      id: randomUUID(),
+      projectId: project.id,
+      userId: teammate.id,
+      role: 'member',
+      joinedAt: new Date(),
+    },
+  });
+  const board = await getBoard(paths, owner.cookie);
+  const todo = columnByKey(board, 'todo');
+  const design = tagByKey(board, 'design');
+  const frontend = tagByKey(board, 'frontend');
+  const backend = tagByKey(board, 'backend');
+  const today = new Date();
+  const dateFromToday = (days: number) => {
+    const date = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + days),
+    );
+    return date.toISOString().slice(0, 10);
+  };
+
+  const createFilteredTask = (body: object) =>
+    createTask(paths, owner.cookie, { statusId: todo.id, ...body });
+  await createFilteredTask({
+    title: 'Alpha bug',
+    priority: 'high',
+    assigneeId: owner.id,
+    dueDate: dateFromToday(-1),
+    tagIds: [design.id],
+  });
+  await createFilteredTask({
+    title: 'Beta feature',
+    priority: 'medium',
+    assigneeId: teammate.id,
+    dueDate: dateFromToday(0),
+    tagIds: [frontend.id],
+  });
+  await createFilteredTask({
+    title: 'Gamma bug',
+    priority: 'low',
+    assigneeId: owner.id,
+    dueDate: dateFromToday(3),
+    tagIds: [backend.id],
+  });
+  await createFilteredTask({
+    title: 'Delta bug',
+    priority: 'high',
+    assigneeId: teammate.id,
+    dueDate: dateFromToday(10),
+  });
+  await createFilteredTask({
+    title: 'Epsilon docs',
+    priority: 'medium',
+    tagIds: [design.id, frontend.id],
+  });
+  await createFilteredTask({
+    title: 'Zeta bug',
+    priority: 'low',
+  });
+
+  const queryBoard = async (params: Record<string, string>) => {
+    const response = await http.request(
+      `${paths.board}?${new URLSearchParams(params).toString()}`,
+      'GET',
+      owner.cookie,
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()) as BoardDto;
+  };
+  const titles = (result: BoardDto) => result.tasks.map((task) => task.title).sort();
+
+  const unfiltered = await getBoard(paths, owner.cookie);
+  expect(unfiltered).toMatchObject({ total: 6, page: 1, pageSize: 50, totalPages: 1 });
+  expect(titles(unfiltered)).toEqual(
+    ['Alpha bug', 'Beta feature', 'Delta bug', 'Epsilon docs', 'Gamma bug', 'Zeta bug'].sort(),
+  );
+  expect(titles(await queryBoard({ search: 'BUG' }))).toEqual(
+    ['Alpha bug', 'Delta bug', 'Gamma bug', 'Zeta bug'].sort(),
+  );
+  expect(titles(await queryBoard({ assignees: owner.id }))).toEqual(
+    ['Alpha bug', 'Gamma bug'].sort(),
+  );
+  expect(titles(await queryBoard({ assignees: '__unassigned__' }))).toEqual(
+    ['Epsilon docs', 'Zeta bug'].sort(),
+  );
+  expect(titles(await queryBoard({ assignees: `${owner.id},__unassigned__` }))).toEqual(
+    ['Alpha bug', 'Epsilon docs', 'Gamma bug', 'Zeta bug'].sort(),
+  );
+  expect(titles(await queryBoard({ priorities: 'high' }))).toEqual(
+    ['Alpha bug', 'Delta bug'].sort(),
+  );
+  expect(titles(await queryBoard({ tags: design.id }))).toEqual(
+    ['Alpha bug', 'Epsilon docs'].sort(),
+  );
+  expect(titles(await queryBoard({ dueDates: 'overdue' }))).toEqual(['Alpha bug']);
+  expect(titles(await queryBoard({ dueDates: 'today' }))).toEqual(['Beta feature']);
+  expect(titles(await queryBoard({ dueDates: 'week' }))).toEqual(['Gamma bug']);
+  expect(titles(await queryBoard({ dueDates: 'later' }))).toEqual(['Delta bug']);
+  expect(titles(await queryBoard({ dueDates: 'none' }))).toEqual(
+    ['Epsilon docs', 'Zeta bug'].sort(),
+  );
+  expect(
+    titles(
+      await queryBoard({
+        search: 'bug',
+        assignees: teammate.id,
+        priorities: 'high',
+      }),
+    ),
+  ).toEqual(['Delta bug']);
+
+  const titleAsc = await queryBoard({ sort: 'title', order: 'asc', pageSize: '100' });
+  expect(titleAsc.tasks.map((task) => task.title)).toEqual([
+    'Alpha bug',
+    'Beta feature',
+    'Delta bug',
+    'Epsilon docs',
+    'Gamma bug',
+    'Zeta bug',
+  ]);
+  const titleDesc = await queryBoard({ sort: 'title', order: 'desc', pageSize: '100' });
+  expect(titleDesc.tasks.map((task) => task.title)).toEqual([
+    'Zeta bug',
+    'Gamma bug',
+    'Epsilon docs',
+    'Delta bug',
+    'Beta feature',
+    'Alpha bug',
+  ]);
+  const priorityDesc = await queryBoard({ sort: 'priority', order: 'desc', pageSize: '100' });
+  expect(priorityDesc.tasks.map((task) => task.priority)).toEqual([
+    'high',
+    'high',
+    'medium',
+    'medium',
+    'low',
+    'low',
+  ]);
+
+  const secondPage = await queryBoard({
+    sort: 'position',
+    order: 'asc',
+    page: '2',
+    pageSize: '2',
+  });
+  expect(secondPage).toMatchObject({ total: 6, page: 2, pageSize: 2, totalPages: 3 });
+  expect(secondPage.tasks.map((task) => task.id)).toEqual(
+    unfiltered.tasks.slice(2, 4).map((task) => task.id),
+  );
+  const filteredPage = await queryBoard({ search: 'bug', pageSize: '2', page: '1' });
+  expect(filteredPage).toMatchObject({ total: 4, page: 1, pageSize: 2, totalPages: 2 });
+  expect(filteredPage.tasks).toHaveLength(2);
+
+  const invalidPriority = await http.request(
+    `${paths.board}?priorities=urgent`,
+    'GET',
+    owner.cookie,
+  );
+  expect(invalidPriority.status).toBe(400);
+  const invalidPageSize = await http.request(`${paths.board}?pageSize=101`, 'GET', owner.cookie);
+  expect(invalidPageSize.status).toBe(400);
+});
+
 it('exports the tasks and My Work API for client generation', () => {
   const document = createOpenApiDocument(http.app);
   const operations = [
@@ -497,6 +858,12 @@ it('exports the tasks and My Work API for client generation', () => {
       ['200', '400', '401', '403', '404', '409'],
     ],
     [
+      '/workspaces/{workspaceId}/projects/{projectId}/tasks/{taskId}/transfer',
+      'post',
+      'TasksTransferTask',
+      ['200', '400', '401', '403', '404', '409'],
+    ],
+    [
       '/workspaces/{workspaceId}/projects/{projectId}/columns',
       'put',
       'TasksUpdateColumns',
@@ -534,5 +901,11 @@ it('exports the tasks and My Work API for client generation', () => {
   }
   expect(document.components?.schemas?.TaskDto).toHaveProperty('properties.checklist');
   expect(document.components?.schemas?.BoardDto).toHaveProperty('properties.version');
+  expect(document.components?.schemas?.BoardDto).toHaveProperty('properties.total');
+  expect(document.components?.schemas?.BoardDto).toHaveProperty('properties.totalPages');
   expect(document.components?.schemas?.MyWorkTaskDto).toHaveProperty('properties.status');
+  const boardParameters = document.paths[
+    '/workspaces/{workspaceId}/projects/{projectId}/board'
+  ]?.get?.parameters?.map((parameter) => ('name' in parameter ? parameter.name : ''));
+  expect(boardParameters).toEqual(expect.arrayContaining(['search', 'assignees', 'sort', 'page']));
 });

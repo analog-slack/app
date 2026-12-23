@@ -50,18 +50,9 @@ export function boardFromDto(board: BoardDto): BoardView {
   const columns = [...board.columns]
     .sort((left, right) => left.position - right.position)
     .map(taskColumnFromStatus);
-  const columnOrder = new Map(columns.map((column, index) => [column.id, index]));
-  const tasks = [...board.tasks]
-    .sort((left, right) => {
-      const leftColumn = columnOrder.get(left.statusId) ?? Number.MAX_SAFE_INTEGER;
-      const rightColumn = columnOrder.get(right.statusId) ?? Number.MAX_SAFE_INTEGER;
-      return (
-        leftColumn - rightColumn ||
-        left.position - right.position ||
-        left.id.localeCompare(right.id)
-      );
-    })
-    .map(taskFromDto);
+  // The server owns task ordering: position by default, or the requested sort
+  // for a filtered/paginated board. Preserve DTO order within each column.
+  const tasks = board.tasks.map(taskFromDto);
 
   return {
     version: board.version,

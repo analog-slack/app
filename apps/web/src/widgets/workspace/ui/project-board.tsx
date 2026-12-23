@@ -22,7 +22,12 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { BoardColumnInputDto, WorkspaceProjectDto } from '@packages/api';
+import type {
+  BoardColumnInputDto,
+  TasksBoardOrder,
+  TasksBoardSort,
+  WorkspaceProjectDto,
+} from '@packages/api';
 import {
   CalendarDays,
   Check,
@@ -40,7 +45,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 
 import {
   DUE_DATE_FILTERS,
@@ -63,7 +68,7 @@ import {
   type TaskTag,
   type TaskTagOption,
 } from '@/entities/task';
-import { TaskDialog, type TaskFormValues } from '@/features/task-form';
+import { TaskDialog, TaskTransferDialog, type TaskFormValues } from '@/features/task-form';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/shared/i18n';
 import {
@@ -75,11 +80,50 @@ import {
   EmptyState,
   InlineError,
   SearchField,
+  Select,
 } from '@/shared/ui';
 
 import { BoardColumnsDialog } from './board-columns-dialog';
 
 const UNASSIGNED_FILTER = '__unassigned__';
+const BOARD_SORT_FIELDS: TasksBoardSort[] = [
+  'position',
+  'title',
+  'priority',
+  'dueDate',
+  'createdAt',
+  'updatedAt',
+];
+const BOARD_PAGE_SIZES = [10, 25, 50, 100];
+
+export interface BoardFilters {
+  search: string;
+  assigneeFilters: string[];
+  priorityFilters: TaskPriority[];
+  dueDateFilters: DueDateFilter[];
+  tagFilters: TaskTag[];
+}
+
+export const EMPTY_BOARD_FILTERS: BoardFilters = {
+  search: '',
+  assigneeFilters: [],
+  priorityFilters: [],
+  dueDateFilters: [],
+  tagFilters: [],
+};
+
+export interface BoardQueryControls {
+  sort: TasksBoardSort;
+  order: TasksBoardOrder;
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  onSortChange: (sort: TasksBoardSort) => void;
+  onOrderChange: (order: TasksBoardOrder) => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+}
 
 const PRIORITY_BADGE: Record<TaskPriority, 'muted' | 'accent' | 'destructive'> = {
   low: 'muted',
@@ -174,6 +218,15 @@ export interface ProjectBoardProps {
   onCreateTag: (name: string) => Promise<TaskTagOption>;
   getAttachmentUrl?: (taskId: string, attachmentId: string) => string;
   onManageProject?: () => void;
+  serverFiltered?: boolean;
+  onFiltersChange?: (filters: BoardFilters) => void;
+  queryControls?: BoardQueryControls;
+  onTransferTask?: (
+    taskId: string,
+    targetProjectId: string,
+    targetWorkspaceId: string,
+    copy: boolean,
+  ) => Promise<void>;
 }
 
 export function ProjectBoard({
@@ -190,6 +243,10 @@ export function ProjectBoard({
   onCreateTag,
   getAttachmentUrl,
   onManageProject,
+  serverFiltered = false,
+  onFiltersChange,
+  queryControls,
+  onTransferTask,
 }: ProjectBoardProps) {
   const { t, locale } = useI18n();
   const copy = t.desk;
@@ -211,8 +268,12 @@ export function ProjectBoard({
   const [tagFilters, setTagFilters] = useState<TaskTag[]>([]);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [overColumn, setOverColumn] = useState<TaskStatus | null>(null);
+  const [transferTask, setTransferTask] = useState<Task | null>(null);
   const readOnly = Boolean(project.archivedAt);
   const canManageBoard = project.role !== 'member';
+  useEffect(() => {
+    onFiltersChange?.({ search, assigneeFilters, priorityFilters, dueDateFilters, tagFilters });
+  }, [onFiltersChange, search, assigneeFilters, priorityFilters, dueDateFilters, tagFilters]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -226,20 +287,34 @@ export function ProjectBoard({
     priorityFilters.length > 0 ||
     dueDateFilters.length > 0 ||
     tagFilters.length > 0;
-  const visibleTasks = tasks.filter((task) => {
-    const matchesTitle =
-      searchNeedle.length === 0 || task.title.toLocaleLowerCase(locale).includes(searchNeedle);
-    const matchesAssignee =
-      assigneeFilters.length === 0 ||
-      assigneeFilters.some((filter) =>
-        filter === UNASSIGNED_FILTER ? task.assigneeId === null : task.assigneeId === filter,
-      );
-    const matchesPriority = priorityFilters.length === 0 || priorityFilters.includes(task.priority);
-    const matchesDueDate = matchesDueDateFilters(task.dueDate, dueDateFilters, today);
-    const matchesTags =
-      tagFilters.length === 0 || tagFilters.some((tag) => task.tagIds.includes(tag));
-    return matchesTitle && matchesAssignee && matchesPriority && matchesDueDate && matchesTags;
-  });
+  const queryNarrowsTasks =
+    serverFiltered &&
+    (hasActiveFilters ||
+      Boolean(
+        queryControls &&
+        (queryControls.sort !== 'position' ||
+          queryControls.order !== 'asc' ||
+          queryControls.page > 1 ||
+          queryControls.total > tasks.length),
+      ));
+  const dragDisabled = readOnly || queryNarrowsTasks;
+  const visibleTasks = serverFiltered
+    ? tasks
+    : tasks.filter((task) => {
+        const matchesTitle =
+          searchNeedle.length === 0 || task.title.toLocaleLowerCase(locale).includes(searchNeedle);
+        const matchesAssignee =
+          assigneeFilters.length === 0 ||
+          assigneeFilters.some((filter) =>
+            filter === UNASSIGNED_FILTER ? task.assigneeId === null : task.assigneeId === filter,
+          );
+        const matchesPriority =
+          priorityFilters.length === 0 || priorityFilters.includes(task.priority);
+        const matchesDueDate = matchesDueDateFilters(task.dueDate, dueDateFilters, today);
+        const matchesTags =
+          tagFilters.length === 0 || tagFilters.some((tag) => task.tagIds.includes(tag));
+        return matchesTitle && matchesAssignee && matchesPriority && matchesDueDate && matchesTags;
+      });
 
   const activeTask = activeTaskId ? (tasks.find((task) => task.id === activeTaskId) ?? null) : null;
   const activeColumn = activeTask
@@ -261,7 +336,7 @@ export function ProjectBoard({
   };
 
   function handleDragStart(event: DragStartEvent) {
-    if (readOnly) return;
+    if (dragDisabled) return;
     setActiveTaskId(String(event.active.id));
     setOverColumn(null);
   }
@@ -316,7 +391,7 @@ export function ProjectBoard({
   async function handleDragEnd(event: DragEndEvent) {
     setActiveTaskId(null);
     setOverColumn(null);
-    if (readOnly) return;
+    if (dragDisabled) return;
 
     const { active, over } = event;
     if (!over || active.id === over.id) return;
@@ -572,6 +647,83 @@ export function ProjectBoard({
           </div>
         </div>
 
+        {queryControls && (
+          <div
+            role="group"
+            aria-label={copy.pagination.label}
+            className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-border bg-card p-3"
+          >
+            <div className="flex flex-wrap items-end gap-3">
+              <Select
+                label={copy.sorting.label}
+                value={queryControls.sort}
+                onChange={(value) => {
+                  const next = BOARD_SORT_FIELDS.find((field) => field === value);
+                  if (next) queryControls.onSortChange(next);
+                }}
+              >
+                {BOARD_SORT_FIELDS.map((field) => (
+                  <option key={field} value={field}>
+                    {copy.sorting.fields[field]}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                label={copy.sorting.order}
+                value={queryControls.order}
+                onChange={(value) => {
+                  if (value === 'asc' || value === 'desc') queryControls.onOrderChange(value);
+                }}
+              >
+                <option value="asc">{copy.sorting.asc}</option>
+                <option value="desc">{copy.sorting.desc}</option>
+              </Select>
+              <Select
+                label={copy.pagination.pageSize}
+                value={String(queryControls.pageSize)}
+                onChange={(value) => {
+                  const next = Number(value);
+                  if (BOARD_PAGE_SIZES.includes(next)) queryControls.onPageSizeChange(next);
+                }}
+              >
+                {BOARD_PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm text-muted-foreground" aria-live="polite">
+                {copy.pagination.page(queryControls.page, queryControls.totalPages)} ·{' '}
+                {copy.pagination.total(queryControls.total)}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={queryControls.page <= 1}
+                onClick={() => queryControls.onPageChange(queryControls.page - 1)}
+              >
+                {copy.pagination.previous}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={queryControls.page >= queryControls.totalPages}
+                onClick={() => queryControls.onPageChange(queryControls.page + 1)}
+              >
+                {copy.pagination.next}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {queryNarrowsTasks && !readOnly && (
+          <p className="text-sm text-muted-foreground">{copy.pagination.dragDisabled}</p>
+        )}
+
         {moveError && <InlineError>{moveError}</InlineError>}
 
         {hasActiveFilters && visibleTasks.length === 0 ? (
@@ -592,7 +744,7 @@ export function ProjectBoard({
                 assigneeById={assigneeById}
                 view={view}
                 highlighted={overColumn === column.id}
-                readOnly={readOnly}
+                readOnly={dragDisabled}
                 onEdit={(task) => setDialog({ kind: 'edit', task })}
               />
             ))}
@@ -616,6 +768,27 @@ export function ProjectBoard({
             allowCreateTag={canManageBoard && !readOnly}
             readOnly={readOnly}
             getAttachmentUrl={getAttachmentUrl}
+            onRequestTransfer={onTransferTask ? (task) => setTransferTask(task) : undefined}
+          />
+        )}
+
+        {transferTask && onTransferTask && (
+          <TaskTransferDialog
+            open
+            currentProjectId={project.id}
+            onOpenChange={(open) => {
+              if (!open) setTransferTask(null);
+            }}
+            onSubmit={async (values) => {
+              await onTransferTask(
+                transferTask.id,
+                values.targetProjectId,
+                values.targetWorkspaceId,
+                values.copy,
+              );
+              setTransferTask(null);
+              setDialog(null);
+            }}
           />
         )}
 

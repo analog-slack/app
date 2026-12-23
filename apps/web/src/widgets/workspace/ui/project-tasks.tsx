@@ -10,18 +10,22 @@ import {
   useTasksCreateTask,
   useTasksMoveTask,
   useTasksRemoveAttachment,
+  useTasksTransferTask,
   useTasksUpdateColumns,
   useTasksUpdateTask,
   useTasksUploadAttachment,
   type BoardColumnInputDto,
   type BoardDto,
+  type TasksBoardOrder,
+  type TasksBoardParams,
+  type TasksBoardSort,
 } from '@packages/api';
-import { useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { SquareKanban } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import {
   boardFromDto,
@@ -38,6 +42,7 @@ import { Button, EmptyState, ErrorState, InlineError, Skeleton } from '@/shared/
 
 import { applyBoardMove, type BoardMove } from '../model/board-cache';
 import { ProjectManagementDialog } from './project-management-dialog';
+import type { BoardFilters } from './project-board';
 
 const ProjectBoard = dynamic(
   () => import('./project-board').then((module) => module.ProjectBoard),
@@ -62,12 +67,36 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
     query: { retry: false },
   });
   const project = projectQuery.data;
+  const [filters, setFilters] = useState<BoardFilters>({
+    search: '',
+    assigneeFilters: [],
+    priorityFilters: [],
+    dueDateFilters: [],
+    tagFilters: [],
+  });
+  const [queryState, setQueryState] = useState<{
+    sort: TasksBoardSort;
+    order: TasksBoardOrder;
+    page: number;
+    pageSize: number;
+  }>({ sort: 'position', order: 'asc', page: 1, pageSize: 50 });
+  const boardParams = useMemo<TasksBoardParams>(
+    () => ({
+      search: filters.search.trim() || undefined,
+      assignees: filters.assigneeFilters.length ? filters.assigneeFilters.join(',') : undefined,
+      priorities: filters.priorityFilters.length ? filters.priorityFilters.join(',') : undefined,
+      dueDates: filters.dueDateFilters.length ? filters.dueDateFilters.join(',') : undefined,
+      tags: filters.tagFilters.length ? filters.tagFilters.join(',') : undefined,
+      ...queryState,
+    }),
+    [filters, queryState],
+  );
   const membersQuery = useProjectsListMembers(workspaceId, projectId, {
     query: { enabled: Boolean(project), retry: false },
   });
   const members = membersQuery.data;
-  const boardQuery = useTasksBoard(workspaceId, projectId, {
-    query: { enabled: Boolean(project), retry: false },
+  const boardQuery = useTasksBoard(workspaceId, projectId, boardParams, {
+    query: { enabled: Boolean(project), retry: false, placeholderData: keepPreviousData },
   });
   const createTaskMutation = useTasksCreateTask();
   const updateTaskMutation = useTasksUpdateTask();
@@ -76,14 +105,20 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
   const createTagMutation = useTasksCreateTag();
   const uploadAttachmentMutation = useTasksUploadAttachment();
   const removeAttachmentMutation = useTasksRemoveAttachment();
+  const transferTaskMutation = useTasksTransferTask();
   const [actionError, setActionError] = useState<string | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
-  const boardKey = getTasksBoardQueryKey(workspaceId, projectId);
+  const boardQueryPrefix = getTasksBoardQueryKey(workspaceId, projectId);
+  const boardKey = boardQuery.queryKey;
   const board = useMemo(
     () => (boardQuery.data ? boardFromDto(boardQuery.data) : undefined),
     [boardQuery.data],
   );
   const openTaskId = searchParams?.get('task') ?? null;
+  const handleFiltersChange = useCallback((next: BoardFilters) => {
+    setFilters(next);
+    setQueryState((current) => (current.page === 1 ? current : { ...current, page: 1 }));
+  }, []);
 
   if (projectQuery.isPending) return <ProjectBoardSkeleton />;
 
@@ -161,7 +196,7 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
 
   async function refreshAfterTaskChange() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: boardKey }),
+      queryClient.invalidateQueries({ queryKey: boardQueryPrefix }),
       queryClient.invalidateQueries({ queryKey: getMyWorkListQueryKey() }),
     ]);
   }
@@ -267,7 +302,7 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
       throw error;
     } finally {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: boardKey }),
+        queryClient.invalidateQueries({ queryKey: boardQueryPrefix }),
         queryClient.invalidateQueries({ queryKey: getMyWorkListQueryKey() }),
       ]);
     }
@@ -281,7 +316,7 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
       data: { columns },
     });
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: boardKey }),
+      queryClient.invalidateQueries({ queryKey: boardQueryPrefix }),
       queryClient.invalidateQueries({ queryKey: getMyWorkListQueryKey() }),
     ]);
   }
@@ -293,13 +328,52 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
       projectId,
       data: { name },
     });
-    await queryClient.invalidateQueries({ queryKey: boardKey });
+    await queryClient.invalidateQueries({ queryKey: boardQueryPrefix });
     return { id: tag.id, key: tag.key, name: tag.name };
   }
 
   function getAttachmentUrl(taskId: string, attachmentId: string) {
     return `/api/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/attachments/${encodeURIComponent(attachmentId)}`;
   }
+
+  async function handleTransferTask(
+    taskId: string,
+    targetProjectId: string,
+    targetWorkspaceId: string,
+    copy: boolean,
+  ) {
+    setActionError(null);
+    await transferTaskMutation.mutateAsync({
+      workspaceId,
+      projectId,
+      taskId,
+      data: { targetProjectId, copy },
+    });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: boardQueryPrefix }),
+      queryClient.invalidateQueries({
+        queryKey: getTasksBoardQueryKey(targetWorkspaceId, targetProjectId),
+      }),
+      queryClient.invalidateQueries({ queryKey: getMyWorkListQueryKey() }),
+    ]);
+  }
+
+  const queryControls = {
+    sort: queryState.sort,
+    order: queryState.order,
+    page: boardQuery.data?.page ?? queryState.page,
+    pageSize: boardQuery.data?.pageSize ?? queryState.pageSize,
+    total: boardQuery.data?.total ?? 0,
+    totalPages: boardQuery.data?.totalPages ?? 1,
+    onSortChange: (sort: TasksBoardSort) =>
+      setQueryState((current) => ({ ...current, sort, page: 1 })),
+    onOrderChange: (order: TasksBoardOrder) =>
+      setQueryState((current) => ({ ...current, order, page: 1 })),
+    onPageChange: (page: number) =>
+      setQueryState((current) => (current.page === page ? current : { ...current, page })),
+    onPageSizeChange: (pageSize: number) =>
+      setQueryState((current) => ({ ...current, pageSize, page: 1 })),
+  };
 
   return (
     <>
@@ -327,6 +401,10 @@ export function ProjectTasks({ workspaceId, projectId }: ProjectTasksProps) {
         onCreateTag={handleCreateTag}
         getAttachmentUrl={getAttachmentUrl}
         onManageProject={project.role !== 'member' ? () => setManageOpen(true) : undefined}
+        serverFiltered
+        onFiltersChange={handleFiltersChange}
+        queryControls={queryControls}
+        onTransferTask={handleTransferTask}
       />
       {manageOpen && (
         <ProjectManagementDialog

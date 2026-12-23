@@ -57,6 +57,19 @@ export class ProjectAccessService {
     return this.requireRole(tx, workspaceId, projectId, userId, 'owner', write);
   }
 
+  async requireOwnedProject(
+    tx: Prisma.TransactionClient,
+    projectId: string,
+    userId: string,
+  ): Promise<ProjectAccess> {
+    const project = await tx.project.findUnique({
+      where: { id: projectId },
+      select: { workspaceId: true },
+    });
+    if (!project) throw new NotFoundException('Project not found');
+    return this.requireOwner(tx, project.workspaceId, projectId, userId, true);
+  }
+
   private async requireRole(
     tx: Prisma.TransactionClient,
     workspaceId: string,

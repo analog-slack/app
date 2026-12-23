@@ -46,6 +46,10 @@ function makeBoard(tasks: TaskDto[]): BoardDto {
     })),
     tags: [],
     tasks,
+    total: tasks.length,
+    page: 1,
+    pageSize: 50,
+    totalPages: 1,
   };
 }
 
