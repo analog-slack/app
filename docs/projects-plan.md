@@ -2,7 +2,7 @@
 
 Статус: **реализовано 23.12.2026 в ветке `desk`** — backend, миграция, frontend и тесты. Вне этого среза остались P1-перенос/копирование задач и возврат модалки переноса после появления его API.
 
-Проверки 23.12.2026: `pnpm --filter api typecheck`, `lint`, `test` (6), `test:workspaces` (30), `test:tasks` (9), `pnpm --filter web typecheck`, `lint`, `test` (73 файла, 145 тестов). `pnpm --filter web build` на VM не завершился из-за недоступности `fonts.googleapis.com` (внешняя сеть), а не из-за изменений проекта; production build и Storybook build нужно повторить в окружении с доступом к Google Fonts.
+Проверки 23.12.2026: `pnpm --filter api typecheck`, `lint`, `test` (6), `test:workspaces` (30), `test:tasks` (9), `pnpm --filter web typecheck`, `lint`, `test` (73 файла, 145 тестов), `pnpm --filter web build` и `build-storybook` — успешно. Для production build на VM был настроен DNS (`1.1.1.1`, `8.8.8.8`): ранее не резолвился `fonts.googleapis.com`.
 
 Связанные документы: `docs/ТЗ.md`, `docs/backend-tasks.md`, `openspec/specs/workspace-projects/spec.md`, `openspec/changes/add-project-channels/proposal.md`.
 
@@ -132,7 +132,7 @@
 
 - [x] **6.1** Интеграционные API-тесты: матрица owner/admin/member, приватность списков и 404, создание/удаление, архив, участники, передача владения, авто-передача при удалении из workspace, backfill, owned-проекты, проектный ACL задач и My Work.
 - [x] **6.2** Обновить OpenSpec (`workspace-projects`, `workspace-access`, `project-tasks`), затронутые workspace-тесты и план `docs/backend-tasks.md`; убрать временные допущения о workspace-wide доступе.
-- [ ] **6.3** Проверить typecheck/lint/build, экспорт OpenAPI, генерацию `@packages/api`, web-тесты и Storybook.
+- [x] **6.3** Проверить typecheck/lint/build, экспорт OpenAPI, генерацию `@packages/api`, web-тесты и Storybook.
 - [x] **6.4** После реализации обновить статус этого документа и отметить выполненные задачи.
 
 ### Вне этого этапа
